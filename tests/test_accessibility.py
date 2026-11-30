@@ -123,8 +123,8 @@ class ClippingTests(unittest.TestCase):
         bars = re.findall(r'<rect [^>]*fill-opacity="[^"]*"[^>]*>', pace)
         self.assertEqual(len(bars), 6)
         self.assertTrue(all('stroke="#' in bar and 'stroke-width="1.5"' in bar for bar in bars))
-        pits = re.findall(r'<rect [^>]*rx="4"[^>]*>', render(replay.html(self.laps, 'pitclock', 'dark', 488), width=1000))
-        self.assertEqual(len(pits), 14)
+        pits = re.findall(r'<rect [^>]*height="12" rx="6"[^>]*>', render(replay.html(self.laps, 'pitclock', 'dark', 488), width=1000))
+        self.assertEqual(len(pits), 3)   # Antonelli (laps 24 and 51) and Hamilton (lap 25) pitted near a Virtual Safety Car.
         self.assertFalse([pit for pit in pits if 'opacity' in pit])
 
     def test_tyre_panels_use_one_column_on_a_narrow_screen(self):

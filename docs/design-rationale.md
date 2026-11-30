@@ -46,3 +46,7 @@ Test whether viewers can distinguish a used tyre's age from the length of its cu
 Automated tests check chart values, source counts, driver separation, recorded VSC clock behaviour, rendering, filters and slide navigation. They do not establish text readability on a projector, navigation discoverability or audience understanding.
 
 No audience sessions were recorded: the dashboard was demoed to peers without written records, and #8 was closed as not planned. If sessions are run later, for each session record the exact build or static file shown, anonymous responses, time to main point, confusing elements and interpretation errors. Link each actual design decision to its response evidence and rerun the relevant checks after changing code or exports. Record a reason when a suggestion is declined or deferred.
+
+## Simplification after the lecturer's feedback
+
+After the class demo, the lecturer said the Virtual Safety Car chart and some other charts were too confusing. The [story review](story-review.md#simplification-after-the-lecturers-feedback) lists the changes. The event view now shows one Virtual Safety Car at a time, lap by lap, rather than six panels on the session clock. The tyre-age view adds lines again, but each line breaks at an excluded lap, which answers the earlier concern that lines imply continuity over excluded laps.

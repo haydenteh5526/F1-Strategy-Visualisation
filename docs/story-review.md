@@ -8,7 +8,7 @@ Evidence is recomputed from `data/processed/austria-2026/` and `docs/pit-vsc-exp
 | 2 | How do lap times and consistency compare in normal racing? | ANT typical 71.64 s, RUS 71.66 s, VER 71.76 s, HAM 71.89 s, HAD 71.91 s, LEC 71.95 s; spread is not a ranking of strategy | 361 pace-eligible laps; matched windows kept separate with sample counts (n) and tyre-age differences |
 | 3 | How does lap time vary with tyre age? | Tyre age counts laps, not wear; sparse stints support no trend | stint-context table (recorded vs eligible laps, start and end age) |
 | 4 | Which pit visits overlap a VSC? | 3 pit stops carry a VSC flag; only 1 (HAM, lap 25, 21.2 s) overlaps the VSC; ANT lap 24 ended 0.132 s before it began, too close to call | `pit_event_comparisons.csv`, session-clock windows |
-| 5 | What do the laps around each VSC show? | 25 laps affected (21 of them not pit laps); slowest HAD lap 25 at 100.5 s against a 71.8 s normal-lap median; a ringed lap can finish outside the shaded zone | affected laps, 361-lap median |
+| 5 | What do the laps around each VSC show? | 25 laps affected (21 of them not pit laps); slowest HAD lap 25 at 100.5 s against a 71.8 s normal-lap median; shown one Virtual Safety Car at a time, lap by lap, and a shaded lap is not always slow | affected laps, 361-lap median |
 | Extra | Positions through the race | RUS won; the selected drivers finished RUS 1, VER 2, ANT 3, HAM 5, HAD 6, LEC 8 | final lap positions |
 
 ## Plan check of the merged dashboard (7 November 2026)
@@ -37,7 +37,21 @@ No new data was needed. Everything above comes from the prepared files already i
 
 ## Audience feedback (#8)
 
-No audience session records were kept. The dashboard on main was demoed to peers, but their responses were not written down, and #8 was closed as not planned on 19 November 2026 because audience evidence is no longer required for the submission. No change to the dashboard is attributed to audience feedback. The chart order, wording and supplementary positions view are the team's current choices, based on the design plan and code review. The event takeaway selects the slowest VSC-affected non-pit lap shown. With all teams selected, that was Hadjar's lap 25 (100.460 s). Some affected laps were close to the 71.809 s normal-racing median. Hadjar's lap 24 took 72.139 s. This is a wording and evidence check, independent of audience feedback.
+No audience session records were kept. The dashboard on main was demoed to peers, but their responses were not written down, and #8 was closed as not planned on 19 November 2026 because audience evidence is no longer required for the submission. Apart from the lecturer's comment described [below](#simplification-after-the-lecturers-feedback), no change to the dashboard is attributed to audience feedback. The chart order, wording and supplementary positions view are the team's current choices, based on the design plan and code review. The event takeaway selects the slowest VSC-affected non-pit lap shown. With all teams selected, that was Hadjar's lap 25 (100.460 s). Some affected laps were close to the 71.809 s normal-racing median. Hadjar's lap 24 took 72.139 s. This is a wording and evidence check, independent of audience feedback.
+
+## Simplification after the lecturer's feedback
+
+After the in-class demo, the lecturer said the Virtual Safety Car chart and some other charts were too confusing to read. No notes beyond that comment were kept. The dashboard was simplified in response; the numbers it shows are unchanged.
+
+| Chart | What changed |
+| --- | --- |
+| 5 Laps around each Virtual Safety Car | One Virtual Safety Car at a time, chosen with a switch. Laps along the bottom instead of seconds on the session clock, one line per driver, and the affected laps shaded. Position and gap rows appear only when asked for. Rings, hollow dots and the long notes under the chart were removed; Chart 4 keeps the exact session-clock comparison |
+| 4 Pit visits and the Virtual Safety Car | Only drivers who pitted near each Virtual Safety Car get a row. Badges use plain words, e.g. "Left the pits 0.132 seconds before it started · too close to call". The whole-race strip was removed, because Chart 1 already shows every pit stop |
+| 2 Matched race windows | Rows name both drivers ("Antonelli vs Russell"), each result reads "0.155 s slower · 16 pairs", and the two sides of zero are labelled "first driver faster" and "first driver slower". The static export keeps the A − B version |
+| 3 Tyre age | A line joins laps next to each other on the same set and breaks where a lap is left out, so it never runs across an excluded lap |
+| All | "Virtual Safety Car" and driver surnames instead of "VSC" and three-letter codes, and each guide box cut to one or two lines |
+
+Whether viewers now find these charts clearer has not been tested.
 
 ### Reading checks for the five primary views
 
@@ -49,7 +63,7 @@ These were prepared for the sessions and are kept in case the team collects resp
 | Pace | The overview compares eligible laps across the race. A matched point compares teammates on the same race laps and compound. The count is the number of pairs. | `pace.png`, `pace-matched.png` |
 | Tyre age | Recorded age counts laps on the set. A used set can start a stint above age one. | `tyre-age.png` |
 | Pit visits and the VSC clock | A lap flag and an overlap are distinct. An overlap means the car spent time in the pit lane during the recorded VSC. | `pit-vsc/pit-status-windows.png`, `positions.png` (pit markers) |
-| VSC event context | An affected lap can finish after the yellow zone. The bottom row measures seconds behind the first car to finish that same lap. | `pit-vsc/vsc-lap-times.png`, `pit-vsc/positions-and-intervals.png`, `vsc.png`, `positions.png` |
+| VSC event context | A shaded lap is not always slow: the Virtual Safety Car may have covered only part of it. With the position and gap rows switched on, the gap is measured once per lap, behind the first car to finish that lap. | `pit-vsc/vsc-lap-times.png`, `pit-vsc/positions-and-intervals.png`, `vsc.png`, `positions.png` |
 
 The guide review also clarified zero overlaps when a team filter is active and identified which rows retain markers for pit-entry and pit-exit laps. These are corrections to how the guides describe the displayed data.
 

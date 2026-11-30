@@ -41,7 +41,7 @@ Use `--output path/to/check.json` to save the result for a review or coursework 
 ## Remaining acceptance work
 
 - Resolve the contrast and accessible-title findings on PR #22 and verify the accepted version.
-- Audience sessions: none recorded. #8 was closed as not planned on 19 November 2026; the submission must not claim audience feedback or feedback-driven changes.
+- Audience sessions: none recorded. #8 was closed as not planned on 19 November 2026. The only feedback is the lecturer's comment after the class demo that the Virtual Safety Car chart and some other charts were too confusing; the simplification it led to is recorded in the [story review](../story-review.md#simplification-after-the-lecturers-feedback). Claim nothing beyond that comment.
 - Review the final message, dashboard, static sequence, captions and reference versions together.
 - Confirm the remaining charter arrangements and complete the presentation and individual coursework records.
 - Re-export and visually check the final PDFs before replacing the cumulative weekly submission.
