@@ -37,7 +37,21 @@ No new data was needed. Everything above comes from the prepared files already i
 
 ## Audience feedback (#8)
 
-No audience session records were kept. The dashboard on main was demoed to peers, but their responses were not written down, and #8 was closed as not planned on 19 November 2026 because audience evidence is no longer required for the submission. No change to the dashboard is attributed to audience feedback. The chart order, wording and supplementary positions view are the team's current choices, based on the design plan and code review. The event takeaway selects the slowest VSC-affected non-pit lap shown. With all teams selected, that was Hadjar's lap 25 (100.460 s). Some affected laps were close to the 71.809 s normal-racing median. Hadjar's lap 24 took 72.139 s. This is a wording and evidence check, independent of audience feedback.
+No audience session records were kept. The dashboard on main was demoed to peers, but their responses were not written down, and #8 was closed as not planned on 19 November 2026 because audience evidence is no longer required for the submission. Apart from the lecturer's comment described [below](#simplification-after-the-lecturers-feedback), no change to the dashboard is attributed to audience feedback. The chart order, wording and supplementary positions view are the team's current choices, based on the design plan and code review. The event takeaway selects the slowest VSC-affected non-pit lap shown. With all teams selected, that was Hadjar's lap 25 (100.460 s). Some affected laps were close to the 71.809 s normal-racing median. Hadjar's lap 24 took 72.139 s. This is a wording and evidence check, independent of audience feedback.
+
+## Simplification after the lecturer's feedback
+
+After the in-class demo, the lecturer said the Virtual Safety Car chart and some other charts were too confusing to read. No notes beyond that comment were kept. The team took the pit-stop chart (Chart 4) to be the most confusing and redesigned it; other charts were simplified. The numbers the dashboard shows are unchanged.
+
+| Chart | What changed |
+| --- | --- |
+| 4 Pit visits and the Virtual Safety Car | Redesigned. Both Virtual Safety Cars sit on one shared clock, so their lengths compare, each with a heading giving its length and the number of pit stops near it. One row per stop near it, named by driver and lap, with a "What happened" column beside it in plain words (for example "⚠ Left the pits 0.132 s before it started · too close to call") instead of badges placed around the bar; on a phone the label goes under its row. Ticks read "100 s before", "start" and "50 s after". The whole-race strip was removed, because Chart 1 already shows every pit stop. Review found that with one team selected the takeaway said no car was in the pit lane during a Virtual Safety Car, although Hamilton was; it now speaks only of the selected drivers' pit visits, and the summary gives their whole-race total and says the chart shows only the visits near each Virtual Safety Car |
+| 5 Laps around each Virtual Safety Car | Kept as shown at the demo, with driver surnames and "Virtual Safety Car" spelled out |
+| 2 Matched race windows | Rows name both drivers ("Antonelli vs Russell"), each result reads "0.155 s slower · 16 pairs", and the two sides of zero are labelled "first driver faster" and "first driver slower". The static export keeps the A − B version |
+| 3 Tyre age | A line joins laps next to each other on the same set. Where laps were left out, a dotted line crosses the gap instead, and hovering over it names the laps and why (21 Virtual Safety Car laps, 4 yellow-flag laps and 6 deleted lap times leave gaps inside a stint); a key under the chart explains solid, dashed and dotted lines. A second set of the same tyre has a dashed line and is labelled "(2nd set)". Labels move until they overlap no other label or dot, and a label that had to move up or down has a thin line in its tyre colour back to the end of its line |
+| All | "Virtual Safety Car" and driver surnames instead of "VSC" and three-letter codes. Guide boxes on Charts 1 to 4 and the positions view are cut to one or two lines |
+
+Whether viewers now find these charts clearer has not been tested.
 
 ### Reading checks for the five primary views
 

@@ -20,7 +20,13 @@ VSC_FILL = '#898781'
 STATUS_COLUMNS = {'TrackStatus': str, 'EntryTrackStatus': str, 'ExitTrackStatus': str}
 SURFACE = {'light': '#ffffff', 'dark': '#15151e'}
 INK = {'light': '#31333f', 'dark': '#f0efec'}
+# Surnames for what a fan reads on the dashboard; the three-letter codes stay as the data's keys.
+NAMES = {'HAD': 'Hadjar', 'VER': 'Verstappen', 'ANT': 'Antonelli', 'RUS': 'Russell', 'HAM': 'Hamilton', 'LEC': 'Leclerc'}
 
+
+def name(code: str) -> str:
+    """A driver's surname, or the code itself for a driver outside this race's six."""
+    return NAMES.get(code, code)
 
 
 def load_data(data_dir: Path) -> dict:
@@ -155,34 +161,56 @@ def matched_pace(laps: pd.DataFrame) -> pd.DataFrame:
 
 
 def matched_pace_chart(summary: pd.DataFrame, mode: str = 'light', legend: bool = True,
-                       pair_domain: list[str] | None = None) -> alt.LayerChart:
-    """One selected window and compound; a shared domain keeps comparisons honest across panels."""
-    data = summary.assign(Label=summary.MatchedLaps.map(lambda n: f'n={n}'),
-                          Sparse=summary.MatchedLaps.lt(5).map({True: 'Fewer than 5 pairs', False: '5 or more pairs'}),
-                          Side=summary.MedianDifferenceSecondsAminusB.between(-.3, 0, inclusive='left').map(
-                              {True: 'left', False: 'right'}))
-    x = alt.X('MedianDifferenceSecondsAminusB:Q', title='Median paired difference A − B (s)',
+                       pair_domain: list[str] | None = None, names: bool = False) -> alt.LayerChart:
+    """One selected window and compound; a shared domain keeps comparisons honest across panels.
+
+    names=True is the dashboard's plain version: each row is headed 'Antonelli vs Russell' on the left and the result
+    ('0.155 s slower · 16 pairs') on the right, above its dot, and the two sides of zero are labelled. Nothing sits beside
+    the dots, so it still reads on a phone. The static export keeps the A − B version."""
+    diff = summary.MedianDifferenceSecondsAminusB
+    if names:
+        pairs = summary.DriverA.map(name)+' vs '+summary.DriverB.map(name)
+        label = diff.map(lambda d: f"{abs(d):.3f} s {'slower' if d > 0 else 'faster'}")+' · '+summary.MatchedLaps.astype(str)+' pairs'
+        side = pd.Series('heading', index=summary.index)
+    else:
+        pairs, label = summary.Pair, summary.MatchedLaps.map(lambda n: f'n={n}')
+        side = diff.between(-.3, 0, inclusive='left').map({True: 'left', False: 'right'})
+    data = summary.assign(Pair=pairs, Label=label, Side=side,
+                          Sparse=summary.MatchedLaps.lt(5).map({True: 'Fewer than 5 pairs', False: '5 or more pairs'}))
+    x = alt.X('MedianDifferenceSecondsAminusB:Q', title='Median difference per lap (s)' if names else 'Median paired difference A − B (s)',
               scale=alt.Scale(domain=[-1.1, 1.1], nice=False))
     # Include every selected value if a future dataset exceeds the current symmetric range.
     extent = max(1.1, float(data.MedianDifferenceSecondsAminusB.abs().max())+.25) if len(data) else 1.1
     x.scale = alt.Scale(domain=[-extent, extent], nice=False)
+    teammates = [('HAD', 'VER'), ('ANT', 'RUS'), ('HAM', 'LEC')]
     order = pair_domain if pair_domain is not None else [
-        pair for pair in ['HAD − VER', 'ANT − RUS', 'HAM − LEC'] if pair in data.Pair.values]
-    y = alt.Y('Pair:N', scale=alt.Scale(domain=order), title='A − B',
-              axis=alt.Axis(labelFontWeight='bold'))
+        pair for pair in ([f'{name(a)} vs {name(b)}' for a, b in teammates] if names else [f'{a} − {b}' for a, b in teammates])
+        if pair in data.Pair.values]
+    y = alt.Y('Pair:N', scale=alt.Scale(domain=order), title=None if names else 'A − B',
+              axis=None if names else alt.Axis(labelFontWeight='bold'))   # The plain version heads each row instead.
+    titles = (['Drivers', 'Median difference, first − second (s)', 'Smallest tyre age difference (laps)', 'Largest tyre age difference (laps)']
+              if names else ['Pair', 'Median A − B (s)', 'Min tyre age A − B (laps)', 'Max tyre age A − B (laps)'])
     base = alt.Chart().encode(x=x, y=y, tooltip=[
-        'Pair:N', 'Team:N', 'Window:N', 'Compound:N', alt.Tooltip('MatchedLaps:Q', title='Matched pairs'),
-        alt.Tooltip('MedianDifferenceSecondsAminusB:Q', title='Median A − B (s)', format='.3f'),
-        alt.Tooltip('MinimumTyreAgeDifference:Q', title='Min tyre age A − B (laps)'),
-        alt.Tooltip('MaximumTyreAgeDifference:Q', title='Max tyre age A − B (laps)')])
+        alt.Tooltip('Pair:N', title=titles[0]), 'Team:N', 'Window:N', 'Compound:N', alt.Tooltip('MatchedLaps:Q', title='Matched pairs'),
+        alt.Tooltip('MedianDifferenceSecondsAminusB:Q', title=titles[1], format='.3f'),
+        alt.Tooltip('MinimumTyreAgeDifference:Q', title=titles[2]),
+        alt.Tooltip('MaximumTyreAgeDifference:Q', title=titles[3])])
     points = base.mark_point(filled=True, size=130, opacity=1).encode(
         color=team_color(list(data.Team.unique()), mode).legend(None),
         shape=alt.Shape('Sparse:N', scale=alt.Scale(domain=['5 or more pairs', 'Fewer than 5 pairs'],
                                                    range=['circle', 'diamond']),
-                        legend=alt.Legend(title='Sample size', symbolFillColor=INK[mode], symbolStrokeColor=INK[mode]) if legend else None))
+                        legend=(alt.Legend(title='Sample size', symbolFillColor=INK[mode], symbolStrokeColor=INK[mode],
+                                           orient='bottom' if names else 'right') if legend else None)))
+    zero = alt.Chart().mark_rule(color=INK[mode], strokeDash=[4, 4]).encode(x=alt.datum(0))
+    if names:   # Row headings above each dot, and what each side of zero means at the top corners.
+        headings = (base.mark_text(align='left', baseline='bottom', dy=-12, fontWeight='bold', color=INK[mode]).encode(x=alt.value(0), text='Pair:N')
+                    + base.mark_text(align='right', baseline='bottom', dy=-12, color=INK[mode]).encode(x=alt.value('width'), text='Label:N'))
+        ends = pd.DataFrame({'x': [-extent, extent], 'Text': ['◀ first driver faster', 'first driver slower ▶'], 'Align': ['left', 'right']})
+        corners = [alt.Chart(ends.iloc[[i]]).mark_text(align=ends.Align[i], baseline='bottom', dy=-4, fontStyle='italic', color=INK[mode]).encode(
+            x=alt.X('x:Q'), y=alt.value(0), text='Text:N') for i in range(2)]
+        return alt.layer(zero, points, headings, *corners, data=data).properties(height=56*max(1, len(order)))
     counts = (base.mark_text(dx=12, align='left', color=INK[mode]).encode(text='Label:N').transform_filter("datum.Side == 'right'")
               + base.mark_text(dx=-12, align='right', color=INK[mode]).encode(text='Label:N').transform_filter("datum.Side == 'left'"))
-    zero = alt.Chart().mark_rule(color=INK[mode], strokeDash=[4, 4]).encode(x=alt.datum(0))
     return alt.layer(zero, points, counts, data=data).properties(height=150)
 
 

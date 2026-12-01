@@ -70,7 +70,7 @@ class StoryAppTests(unittest.TestCase):
     def test_strategy_table_matches_stints(self):
         strategy = self.app.dataframe[0].value.set_index('Driver')
         self.assertEqual(len(strategy), 6)
-        self.assertEqual(strategy.loc['HAM', 'Tyres (laps)'],
+        self.assertEqual(strategy.loc['Hamilton', 'Tyres (laps)'],
                          'Medium 1–12 → Hard 13–25 → Soft (used) 26–42 → Hard 43–71')
         self.assertEqual(strategy['Pit stops'].sum(), 14)
 
@@ -99,17 +99,18 @@ class StoryAppTests(unittest.TestCase):
         self.go_to(3)
         message = ' '.join(box.value for box in self.app.info)
         self.assertIn('requires the recorded event clock', message)
-        self.assertTrue(any('3 have a VSC flag on the entry or exit lap, but 1 overlap' in m.value for m in self.app.markdown))
+        self.assertTrue(any('3 have a Virtual Safety Car flag on the entry or exit lap, but 1 overlap' in m.value for m in self.app.markdown))
 
     def test_pit_takeaway_explains_flags_and_overlap_for_each_team(self):
         self.go_to(3)
-        no_overlap = 'No pit visits shown overlapped a recorded VSC period.'
         expectations = {
-            'Ferrari': ('1 pit visit was on a lap marked with a VSC flag.',
-                        'It (HAM on lap 25) overlapped a recorded VSC period.'),
-            'Mercedes': ('2 pit visits were on laps marked with a VSC flag.', no_overlap,
+            'Ferrari': ("1 of the selected drivers' pit visits was on a lap marked with a Virtual Safety Car flag.",
+                        'It (Hamilton on lap 25) was in the pit lane during a Virtual Safety Car.'),
+            'Mercedes': ("2 of the selected drivers' pit visits were on laps marked with a Virtual Safety Car flag.",
+                         "None of the selected drivers' pit visits overlapped a Virtual Safety Car.",
                          'ended just 0.132 s before it began'),
-            'Red Bull Racing': ('None of the pit visits shown were on VSC-flagged laps.', no_overlap),
+            'Red Bull Racing': ("None of the selected drivers' pit visits were on laps with a Virtual Safety Car flag, "
+                                'and none overlapped one.',),
         }
         for team, phrases in expectations.items():
             with self.subTest(team=team):
@@ -118,18 +119,27 @@ class StoryAppTests(unittest.TestCase):
                 guide = next(h.proto.body for h in self.app.get('html') if 'f1-takeaway' in h.proto.body)
                 for phrase in phrases:
                     self.assertIn(phrase, guide)
+                # Hamilton (Ferrari) was in the pit lane during one, so a filtered page must not claim no car was.
+                self.assertNotIn('No car', guide)
                 if team == 'Ferrari':   # Its one flagged visit did overlap, so "only" would mislead.
                     self.assertNotIn('Only 1', guide)
 
     def test_pit_summary_line_agrees_in_number_for_each_team(self):
         self.go_to(3)
-        expected = {'Ferrari': 'Of the 6 pit visits shown, 1 has a VSC flag on the entry or exit lap, and it overlaps a VSC',
-                    'Mercedes': 'Of the 4 pit visits shown, 2 have a VSC flag on the entry or exit lap, but none overlaps a VSC',
-                    'Red Bull Racing': 'None of the 4 pit visits shown has a VSC flag on the entry or exit lap.'}
+        near = ' The chart shows only the visits near each Virtual Safety Car.'
+        expected = {None: 'Across the whole race, the six selected drivers made 14 pit visits: 3 have a Virtual Safety Car flag on the '
+                          'entry or exit lap, but 1 overlaps a Virtual Safety Car in the recorded timestamps.' + near,
+                    'Ferrari': 'Across the whole race, the two selected drivers made 6 pit visits: 1 has a Virtual Safety Car flag on the '
+                               'entry or exit lap, and it overlaps a Virtual Safety Car in the recorded timestamps.' + near,
+                    'Mercedes': 'Across the whole race, the two selected drivers made 4 pit visits: 2 have a Virtual Safety Car flag on the '
+                                'entry or exit lap, but none overlaps a Virtual Safety Car in the recorded timestamps.' + near,
+                    'Red Bull Racing': 'Across the whole race, the two selected drivers made 4 pit visits, and none has a Virtual Safety '
+                                       'Car flag on the entry or exit lap.' + near}
         for team, line in expected.items():
-            with self.subTest(team=team):
-                self.app.multiselect[0].set_value([team]).run()
-                self.assertTrue(any(m.value.startswith(line) for m in self.app.markdown), [m.value for m in self.app.markdown][:3])
+            with self.subTest(team=team or 'all'):
+                if team:
+                    self.app.multiselect[0].set_value([team]).run()
+                self.assertIn(line, [m.value for m in self.app.markdown])
 
     def test_every_slide_explains_itself_in_plain_english(self):
         for slide in range(6):
@@ -144,18 +154,19 @@ class StoryAppTests(unittest.TestCase):
             body = next(h.proto.body for h in self.app.get('html') if 'f1-takeaway' in h.proto.body)
             return body.split('class="big">')[1].split('</div>')[0]
         self.go_to(1)
-        self.assertIn('ANT was quickest (71.64 s)', takeaway())
+        self.assertIn('Antonelli was quickest (71.64 s)', takeaway())
         self.go_to(3)
-        self.assertIn('Only 1 (HAM on lap 25) overlapped a recorded VSC period.', takeaway())
+        self.assertIn('Only 1 (Hamilton on lap 25) was in the pit lane during a Virtual Safety Car.', takeaway())
         self.go_to(4)
-        self.assertIn("HAD's lap 25 at 100.5 s, against about 72 s for a typical normal racing lap", takeaway())
+        self.assertIn("The slowest lap shown that a Virtual Safety Car affected, leaving out pit stops, was Hadjar's lap 25 at 100.5 s, "
+                      'against about 72 s for a typical normal racing lap', takeaway())
         self.app.multiselect[0].set_value(['Ferrari']).run()
         self.assertFalse(self.app.exception)
-        self.assertIn("LEC's lap 25 at 98.1 s", takeaway())
+        self.assertIn("Leclerc's lap 25 at 98.1 s", takeaway())
 
     def test_page_defines_terms_cites_sources_and_keeps_the_boundary_case(self):
         text = ' '.join(m.value for m in self.app.markdown)
-        for term in ('Stint', 'Compound', 'Tyre age', 'Pace eligibility', 'Virtual Safety Car (VSC)', 'Lap-boundary interval'):
+        for term in ('Stint', 'Compound', 'Tyre age', 'Pace eligibility', 'Virtual Safety Car', 'Lap-boundary interval'):
             self.assertIn(f'**{term}**', text)
         self.assertIn('Sources', [h.value for h in self.app.subheader])
         self.assertIn('FastF1', text)
@@ -169,16 +180,16 @@ class StoryAppTests(unittest.TestCase):
     def test_matched_pace_filter_and_empty_selection(self):
         self.go_to(1)
         self.app.radio[0].set_value('Matched race windows').run()
-        table = self.app.dataframe[0].value.set_index('A − B')
-        self.assertEqual(table.loc['ANT − RUS', 'Matched pairs'], 16)
-        self.assertAlmostEqual(table.loc['ANT − RUS', 'Median A − B (s)'], .155)
+        table = self.app.dataframe[0].value.set_index('First − second driver')
+        self.assertEqual(table.loc['Antonelli − Russell', 'Matched pairs'], 16)
+        self.assertAlmostEqual(table.loc['Antonelli − Russell', 'Median difference (s)'], .155)
         self.app.multiselect[0].set_value(['Mercedes']).run()
         self.app.selectbox[0].set_value('61–71').run()
         self.app.selectbox[1].set_value('HARD').run()
         row = self.app.dataframe[0].value.iloc[0]
         self.assertEqual(row['Matched pairs'], 11)
-        self.assertAlmostEqual(row['Median A − B (s)'], -.883)
-        self.assertEqual(row['Min tyre age A − B (laps)'], -8)
+        self.assertAlmostEqual(row['Median difference (s)'], -.883)
+        self.assertEqual(row['Smallest tyre age difference (laps)'], -8)
         self.app.selectbox[1].set_value('SOFT').run()
         self.assertFalse(self.app.exception)
         self.assertEqual(len(self.app.get('vega_lite_chart')), 0)
@@ -187,24 +198,24 @@ class StoryAppTests(unittest.TestCase):
     def test_plan_examples_are_stated_from_the_data(self):
         def notes():
             return next(h.proto.body for h in self.app.get('html') if 'f1-takeaway' in h.proto.body)
-        self.assertIn('ANT fitted Hard twice', notes())
+        self.assertIn('Antonelli fitted Hard twice', notes())
         self.go_to(1)
         self.app.radio[0].set_value('Matched race windows').run()
-        self.assertIn("ANT's typical lap was 0.018 s faster than RUS's", notes())
+        self.assertIn("Antonelli's typical lap was 0.018 s faster than Russell's", notes())
         self.assertIn('0.155 s slower on Medium in laps 1–20 (16 pairs)', notes())
         self.assertIn('0.883 s faster on Hard in laps 61–71 (11 pairs, on tyres 8 laps younger)', notes())
         self.go_to(2)
-        self.assertIn("HAM's used Soft set had a recorded tyre age of 3 laps on the first lap of the stint, "
+        self.assertIn("Hamilton's used Soft set had a recorded tyre age of 3 laps on the first lap of the stint, "
                       'and gives 15 normal laps from a 17-lap stint', notes())
         self.assertNotIn('when fitted', notes())   # FastF1's TyreLife includes the current lap.
         slopes = self.app.dataframe[0].value.set_index(['Driver', 'Stint number'])['Change per tyre lap (s)']
-        self.assertAlmostEqual(slopes[('HAM', 1)], .205855, places=6)
-        self.assertAlmostEqual(slopes[('LEC', 2)], -.012999, places=6)
+        self.assertAlmostEqual(slopes[('Hamilton', 1)], .205855, places=6)
+        self.assertAlmostEqual(slopes[('Leclerc', 2)], -.012999, places=6)
         self.go_to(3)
-        table = self.app.dataframe[0].value.set_index(['Driver', 'Entry lap'])['Seconds from the nearest VSC']
-        self.assertAlmostEqual(table[('ANT', 24)], .132)
-        self.assertAlmostEqual(table[('ANT', 51)], 48.957)
-        self.assertTrue(pd.isna(table[('HAM', 25)]))   # The overlapping visit has no gap to report.
+        table = self.app.dataframe[0].value.set_index(['Driver', 'Entry lap'])['Seconds from the nearest Virtual Safety Car']
+        self.assertAlmostEqual(table[('Antonelli', 24)], .132)
+        self.assertAlmostEqual(table[('Antonelli', 51)], 48.957)
+        self.assertTrue(pd.isna(table[('Hamilton', 25)]))   # The overlapping visit has no gap to report.
 
     def test_matched_takeaway_states_tyre_age_ranges_and_single_laps(self):
         def takeaway():
@@ -214,9 +225,20 @@ class StoryAppTests(unittest.TestCase):
         self.app.radio[0].set_value('Matched race windows').run()
         self.app.multiselect[0].set_value(['Red Bull Racing']).run()
         self.assertIn('0.574 s slower on Hard in laps 41–60 (15 pairs, on tyres from 22 laps younger to 9 laps older)', takeaway())
-        self.assertIn("VER's; on matched laps", takeaway())   # Every gap points the same way, so no "but".
+        self.assertIn("Verstappen's; on matched laps", takeaway())   # Every gap points the same way, so no "but".
         self.app.multiselect[0].set_value(['Ferrari']).run()
         self.assertIn('(6 pairs, on tyres 1 lap older)', takeaway())
+
+    def test_no_view_shows_the_vsc_abbreviation_or_driver_codes(self):
+        for slide in range(6):
+            self.go_to(slide)
+            shown = [m.value for m in self.app.markdown] + [c.value for c in self.app.caption] + [h.value for h in self.app.header]
+            shown += [i.value for i in self.app.info] + [h.proto.body for h in self.app.get('html')]
+            shown += [' '.join(map(str, t.value.Driver)) for t in self.app.dataframe if 'Driver' in t.value]
+            text = ' '.join(shown)
+            self.assertNotIn('VSC', text, slide)
+            for code in ('HAD', 'VER', 'ANT', 'RUS', 'HAM', 'LEC'):
+                self.assertNotRegex(text, rf'{code}', (slide, code))
 
     def test_every_view_names_its_teams_and_source(self):
         self.app.multiselect[0].set_value(['Ferrari']).run()
@@ -229,7 +251,7 @@ class StoryAppTests(unittest.TestCase):
         self.go_to(2)
         table = self.app.dataframe[0].value
         self.assertEqual(set(table.Team), {'Ferrari'})
-        used = table.loc[table.Driver.eq('HAM') & table['Stint number'].eq(3)].iloc[0]
+        used = table.loc[table.Driver.eq('Hamilton') & table['Stint number'].eq(3)].iloc[0]
         self.assertEqual(used['Recorded laps'], 17)
         self.assertEqual(used['Eligible laps'], 15)
         self.assertEqual(used['Tyre age on first lap (laps)'], 3)

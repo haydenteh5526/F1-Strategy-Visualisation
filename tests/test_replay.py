@@ -116,10 +116,10 @@ class ReplayRenderTests(unittest.TestCase):
 
     def test_event_view_draws_the_affected_laps_and_both_windows(self):
         drawn = render(self.page('event', 800))
-        self.assertIn('HAD, lap 25 (affected by the VSC): 100.460 s', drawn)
-        self.assertNotIn('HAD, lap 1: ', drawn)
-        for title in ['VSC 1: laps 23 to 27', 'VSC 2: laps 51 to 54', 'VSC starts', 'VSC ending', 'racing again',
-                      'HAM has no lap-time dot in VSC 1']:
+        self.assertIn('Hadjar, lap 25 (affected by the Virtual Safety Car): 100.460 s', drawn)
+        self.assertNotIn('Hadjar, lap 1: ', drawn)
+        for title in ['First Virtual Safety Car: laps 23 to 27', 'Second Virtual Safety Car: laps 51 to 54', 'Starts', 'Ending',
+                      'Racing again', 'Hamilton has no lap-time dot in the first Virtual Safety Car']:
             self.assertIn(title, drawn)
 
     def test_event_view_places_laps_on_the_session_clock_only(self):
@@ -133,15 +133,43 @@ class ReplayRenderTests(unittest.TestCase):
 
     def test_pit_clock_separates_overlap_from_flagged_laps(self):
         drawn = render(self.page('pitclock'))
-        self.assertIn('HAM, lap 25: in the pit lane from', drawn)
-        self.assertIn('IN THE PIT LANE DURING THE VSC · 21.2 s', drawn)
-        self.assertEqual(drawn.count('LEFT THE PIT LANE 0.132 s BEFORE THE VSC · TOO CLOSE TO CALL'), 1)
-        # Six drivers in two panels leave 9 empty rows; the note is left out of a row where a badge has been placed.
-        self.assertTrue(6 <= drawn.count('no pit stop in this window') <= 9)
-        self.assertEqual(drawn.count('TOO CLOSE TO CALL'), 1)
-        self.assertEqual(drawn.count('flagged lap · ended 49.0 s before the VSC'), 1)
-        self.assertIn('All 14 pit-lane visits across the race', drawn)
-        self.assertEqual(drawn.count('every pit-lane visit near it'), 2)
+        self.assertIn('Hamilton, lap 25: 21.2 s in the pit lane', drawn)
+        self.assertIn('>✔ In the pit lane during it for 21.2 s<', drawn)
+        self.assertEqual(drawn.count('0.132 s before'), 1)
+        self.assertEqual(drawn.count('too close to call'), 1)
+        self.assertEqual(drawn.count('49.0 s before it started'), 1)
+        self.assertEqual(re.findall(r'(\d+) pit stops? near it', drawn), ['2', '1'])   # Each heading counts the stops near it.
+        self.assertNotIn('pit-lane visits across the race', drawn)   # The whole-race strip is gone; Chart 1 shows every stop.
+
+    def test_pit_clock_gives_a_row_and_a_verdict_to_each_stop_near_it(self):
+        drawn = render(self.page('pitclock'))
+        labels = re.findall(r'text-anchor="end">([A-Za-z]+)</text>', drawn)
+        self.assertEqual(labels, ['Antonelli', 'Hamilton', 'Antonelli'])   # First, then second Virtual Safety Car.
+        self.assertEqual(re.findall(r'text-anchor="end">lap (\d+)</text>', drawn), ['24', '25', '51'])
+        self.assertEqual(drawn.count('>What happened<'), 2)
+        boxes = evaluate(self.page('pitclock'), 'BOXES')
+        self.assertEqual(len({b['x'] for b in boxes}), 1)   # Every verdict in one column, never hunting round the bar.
+        red_bull = render(replay.html(self.laps.loc[self.laps.Team.eq('Red Bull Racing')], 'pitclock', 'dark', 480))
+        self.assertEqual(red_bull.count('No pit stops near it'), 2)
+
+    def test_pit_clock_puts_both_virtual_safety_cars_on_one_scale(self):
+        events = evaluate(self.page('pitclock'), 'D.events')
+        drawn = render(self.page('pitclock'))
+        bands = re.findall(r'<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" fill="#eda100" opacity=".18"/>', drawn)
+        self.assertEqual(len(bands), 2)
+        (x0, w0), (x1, w1) = [(float(x), float(w)) for x, w in bands]
+        self.assertAlmostEqual(x0, x1, places=3)   # Both start at the same point...
+        self.assertAlmostEqual(w0/w1, events[0]['ending_x']/events[1]['ending_x'], places=3)   # ...and are as long as they really were.
+        self.assertIn('>start<', drawn)
+
+    def test_drawn_text_spells_out_names_and_never_says_vsc(self):
+        for kind, height in [('timeline', 400), ('pace', 400), ('tyres', 650), ('pitclock', 480), ('event', 800), ('positions', 420)]:
+            with self.subTest(kind=kind):
+                text = ' '.join(re.findall(r'>([^<>]+)<', render(self.page(kind, height))))
+                self.assertNotIn('VSC', text)
+                if kind in ('timeline', 'pace', 'positions', 'event'):
+                    for name in charts.NAMES.values():
+                        self.assertIn(name, text)
 
     def test_positions_change_only_when_a_lap_is_completed(self):
         page = self.page('positions', 420)
@@ -156,17 +184,20 @@ class ReplayRenderTests(unittest.TestCase):
     def test_event_view_marks_a_normal_lap_and_the_slowest_lap(self):
         drawn = render(self.page('event', 800))
         self.assertEqual(drawn.count('a typical normal racing lap ≈ 71.8 s (median of all 361 normal laps)'), 1)
-        self.assertRegex(drawn, r'>slowest: HAD (lap 25 · )?100\.5 s<')
-        self.assertRegex(drawn, r'>slowest: LEC (lap 52 · )?82\.0 s<')
+        self.assertRegex(drawn, r'>slowest: Hadjar(, lap 25)? · 100\.5 s<')
+        self.assertRegex(drawn, r'>slowest: Leclerc(, lap 52)? · 82\.0 s<')
 
     def test_clock_views_use_short_labels_at_phone_width(self):
         # A 420 px window leaves a 356 px chart; the long axis title and one-line key ran past its edge.
-        for kind, height in (('event', 1500), ('pitclock', 700)):
-            with self.subTest(kind=kind):
-                narrow, wide = render(self.page(kind, height), width=356), render(self.page(kind, height), width=1240)
-                self.assertNotIn('(0 = the moment it started)', narrow)
-                self.assertIn('>Seconds since the VSC started<', narrow)
-                self.assertIn('Seconds since this VSC started (0 = the moment it started)', wide)
+        narrow, wide = render(self.page('event', 1500), width=356), render(self.page('event', 1500), width=1240)
+        self.assertNotIn('(0 = the moment it started)', narrow)
+        self.assertIn('>Seconds since the Virtual Safety Car started<', narrow)
+        self.assertIn('Seconds since this Virtual Safety Car started (0 = the moment it started)', wide)
+        narrow, wide = render(self.page('pitclock', 700), width=356), render(self.page('pitclock', 700), width=1240)
+        self.assertIn('>Seconds from its start<', narrow)
+        self.assertIn('>Seconds before and after each Virtual Safety Car started<', wide)
+        self.assertIn('>100 s before<', wide)
+        self.assertIn('>−100 s<', narrow)
         narrow = render(self.page('event', 1500), width=356)
         self.assertIn('>dashed line = a typical normal racing lap<', narrow)
         self.assertIn('≈ 71.8 s, median of all 361 normal laps', narrow)
@@ -268,6 +299,13 @@ class ReplayRenderTests(unittest.TestCase):
                 self.assertLess(int(result['frameHeight'].removesuffix('px')), 1500)
                 self.assertEqual(result['holderStyle'], {})
 
+    def test_no_reference_line_when_there_are_no_normal_racing_laps(self):
+        none_eligible = self.laps.assign(EligibleForPace=False)
+        drawn = render(replay.html(none_eligible, 'event', 'dark', 800))
+        self.assertIn('no normal racing laps for this selection', drawn)
+        self.assertNotIn('typical normal racing lap', drawn)
+        self.assertIsNone(evaluate(replay.html(none_eligible, 'event', 'dark', 800), 'D.normalLap'))
+
     def test_every_affected_lap_carries_an_amber_ring(self):
         drawn = render(self.page('event', 800))
         events = evaluate(self.page('event', 800), 'D.events')
@@ -278,13 +316,6 @@ class ReplayRenderTests(unittest.TestCase):
         expected = sum(1 for p in affected if p['time'] is not None) + 2*len(affected)
         self.assertEqual(drawn.count('class="affected"'), expected)
 
-    def test_no_reference_line_when_there_are_no_normal_racing_laps(self):
-        none_eligible = self.laps.assign(EligibleForPace=False)
-        drawn = render(replay.html(none_eligible, 'event', 'dark', 800))
-        self.assertIn('no normal racing laps for this selection', drawn)
-        self.assertNotIn('typical normal racing lap', drawn)
-        self.assertIsNone(evaluate(replay.html(none_eligible, 'event', 'dark', 800), 'D.normalLap'))
-
     def test_pace_view_shows_sample_counts_and_teammate_shapes(self):
         drawn = render(self.page('pace', 400))
         counts = self.laps[self.laps.EligibleForPace].groupby('Driver').size()
@@ -293,10 +324,90 @@ class ReplayRenderTests(unittest.TestCase):
         # Each team's second driver is a triangle, both beside the driver name and as the typical-lap mark.
         self.assertEqual(len(re.findall(r'Z" fill="#[0-9a-f]{6}" stroke=', drawn)), 6)
 
-    def test_tyre_age_view_has_one_point_per_normal_lap_and_no_lines(self):
+    def test_tyre_age_view_has_one_point_per_normal_lap_and_joins_only_consecutive_ages(self):
         drawn = render(self.page('tyres', 650))
         self.assertEqual(drawn.count('tyre age'), int(self.laps.EligibleForPace.sum()))
-        self.assertNotIn('<polyline', drawn)
+        runs = gaps = 0
+        for _, stint in self.laps.loc[self.laps.EligibleForPace].sort_values('LapNumber').groupby(['Driver', 'Stint']):
+            ages = stint.TyreLife.tolist()
+            breaks = [i for i in range(1, len(ages)) if ages[i] != ages[i-1]+1]
+            edges = [0, *breaks, len(ages)]
+            runs += sum(b-a > 1 for a, b in zip(edges, edges[1:]))   # A line needs two laps next to each other.
+            gaps += len(breaks)
+        self.assertEqual(drawn.count('<polyline class="stint"'), runs)
+        # The solid or dashed line never crosses a left-out lap; a dotted line does, one per gap.
+        self.assertGreater(gaps, 0)
+        groups = re.findall(r'<g class="gap">(.*?)</g>', drawn)
+        self.assertEqual(len(groups), gaps)
+        for group in groups:   # A dotted line, and an invisible wider line on top so the hover text is easy to reach.
+            self.assertRegex(group, r'<line [^>]*stroke-dasharray="1 4"')
+            self.assertRegex(group, r'<line class="hover" [^>]*stroke="transparent" stroke-width="8"')
+
+    def test_each_tyre_age_gap_says_which_laps_were_left_out_and_why(self):
+        titles = re.findall(r'<g class="gap"><title>([^<]*)</title>', render(self.page('tyres', 650)))
+        self.assertTrue(titles)
+        for title in titles:
+            self.assertRegex(title, r'^[A-Z][a-z]+: laps? \d+(–\d+)? left out \(')
+        reasons = ' '.join(titles)
+        for why in ('Virtual Safety Car', 'yellow flag', 'lap time deleted'):   # 21, 4 and 6 of the laps left out mid-stint.
+            self.assertIn(why, reasons)
+        self.assertNotIn('pit stop', reasons)   # A pit stop starts a new stint, so it never leaves a gap inside one.
+        self.assertIn('Verstappen: laps 24–26 left out (yellow flag, Virtual Safety Car)', titles)
+        self.assertIn('Verstappen: lap 11 left out (lap time deleted)', titles)
+
+    def test_tyre_age_key_explains_the_three_line_styles_inside_the_drawing(self):
+        for width in [356, 1240]:
+            with self.subTest(width=width):
+                page = self.page('tyres', 650)
+                drawn = render(page, width=width)
+                self.assertEqual(drawn.count('<line class="key"'), 3)
+                for words in ('first set of a tyre', 'second set of the same tyre', 'laps left out'):
+                    self.assertIn(words, drawn)
+                key = [b for b in evaluate(page, 'BOXES', width=width) if b['kind'] == 'tyre key']
+                height = float(evaluate(page, 'svg.style.height', width=width).strip('"').replace('px', ''))
+                for i, a in enumerate(key):
+                    self.assertTrue(0 <= a['x'] and a['x'] + a['w'] <= width and a['y'] + a['h'] <= height, a)
+                    for b in key[i+1:]:
+                        self.assertFalse(a['x'] < b['x'] + b['w'] and b['x'] < a['x'] + a['w'] and a['y'] < b['y'] + b['h'] and b['y'] < a['y'] + a['h'], (a, b))
+
+    def test_tyre_age_view_dashes_a_second_set_of_the_same_tyre(self):
+        drawn = render(self.page('tyres', 650))
+        first = self.laps.drop_duplicates(['Driver', 'Stint'])
+        repeats = first.duplicated(['Driver', 'Compound']).sum()   # Stints on a tyre the driver had already used.
+        self.assertGreater(repeats, 0)
+        self.assertEqual(drawn.count('(2nd set)') + drawn.count('(3rd set)'), repeats)
+        self.assertIn('stroke-dasharray="5 3"', drawn)
+
+    def test_tyre_age_labels_never_overlap_each_other_or_cover_a_dot(self):
+        stints = len(self.laps.loc[self.laps.EligibleForPace].drop_duplicates(['Driver', 'Stint']))
+        for width in [356, 1000, 1240]:
+            with self.subTest(width=width):
+                page = self.page('tyres', 650)
+                boxes = [b for b in evaluate(page, 'BOXES', width=width) if b['kind'] == 'tyre label']
+                self.assertEqual(len(boxes), stints)
+                for i, a in enumerate(boxes):
+                    for b in boxes[i+1:]:
+                        apart = a['x'] + a['w'] <= b['x'] or b['x'] + b['w'] <= a['x'] or a['y'] + a['h'] <= b['y'] or b['y'] + b['h'] <= a['y']
+                        self.assertTrue(apart, (a, b))
+                dots = [(float(x), float(y)) for x, y in re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="3.2"', render(page, width=width))]
+                for a in boxes:
+                    covered = [d for d in dots if a['x'] - 3.2 < d[0] < a['x'] + a['w'] + 3.2 and a['y'] - 3.2 < d[1] < a['y'] + a['h'] + 3.2]
+                    self.assertEqual(covered, [], a)
+
+    def test_a_tyre_age_label_away_from_its_line_points_back_to_it(self):
+        for width in [356, 1240]:
+            with self.subTest(width=width):
+                page = self.page('tyres', 650)
+                drawn = render(page, width=width)
+                boxes = [b for b in evaluate(page, 'BOXES', width=width) if b['kind'] == 'tyre label']
+                leaders = re.findall(r'<line class="leader" x1="([\d.]+)" y1="([\d.]+)"', drawn)
+                self.assertEqual(len(leaders), sum(b['leader'] for b in boxes))
+                starts = {(round(float(x), 1), round(float(y), 1)) for x, y in leaders}
+                for b in boxes:
+                    if b['leader']:   # The pointer starts at the last dot of the label's own line.
+                        self.assertIn((round(b['end']['x'], 1), round(b['end']['y'], 1)), starts)
+                    else:   # Otherwise the label sits level with that dot.
+                        self.assertLessEqual(abs(b['y'] + 7 - b['end']['y']), 2)
 
     def test_every_replay_draws(self):
         for kind, height in [('timeline', 400), ('pace', 400), ('tyres', 650), ('pitclock', 480), ('event', 800), ('positions', 420)]:

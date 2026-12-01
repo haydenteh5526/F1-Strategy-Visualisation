@@ -6,7 +6,7 @@ A group data visualisation project for F1 fans, initially studying the 2026 Aust
 
 ## Current status
 
-The audience brief, data audit, preparation pipeline and story prototype are available. We retain all 426 selected laps and mark 361 as eligible for normal-racing pace comparisons. Pit/VSC and pace/tyre exploration are merged. The dashboard offers whole-race pace context and matched race-window comparisons, with stint accounting alongside the tyre-age view. No audience feedback was recorded (#8 closed as not planned), so the guided story stands without feedback-driven changes.
+The audience brief, data audit, preparation pipeline and story prototype are available. We retain all 426 selected laps and mark 361 as eligible for normal-racing pace comparisons. Pit/VSC and pace/tyre exploration are merged. The dashboard offers whole-race pace context and matched race-window comparisons, with stint accounting alongside the tyre-age view. No audience sessions were recorded (#8 closed as not planned). After the class demo, the lecturer said the Virtual Safety Car chart and some other charts were too confusing, so the pit-stop chart was redesigned and some others simplified; see the [story review](docs/story-review.md#simplification-after-the-lecturers-feedback).
 
 ## Research questions
 
@@ -52,7 +52,7 @@ Save the charts as images in `figures/austria-2026/` for slides and the static s
 
 The story page follows the design plan: slides 1 to 5 are its five views (stints, pace, tyre age, pit visits and the VSC clock, event context), then an extra positions view. The static images of the pit and VSC views are in `figures/austria-2026/pit-vsc/`, made by `scripts/explore_pit_vsc.py`.
 
-On slide 2, choose **Matched race windows**, then a race window and compound. Negative A − B means A was faster; the table reports matched-pair counts and the range of tyre-age differences. Empty selections are stated explicitly. Slide 3 includes every recorded stint with eligible/recorded counts and starting tyre ages. See the [dashboard integration note](docs/dashboard-integration.md) for the view audit and static outputs.
+On slide 2, choose **Matched race windows**, then a race window and compound. Each row compares two team-mates on the same laps and tyre: left of zero, the first-named driver was faster, and the label gives the difference and the number of lap pairs. The table reports the same pairs and the range of tyre-age differences; the static export keeps the A − B notation (negative A − B means A was faster). Empty selections are stated explicitly. Slide 3 includes every recorded stint with eligible/recorded counts and starting tyre ages. See the [dashboard integration note](docs/dashboard-integration.md) for the view audit and static outputs.
 
 The [draft visual report](docs/visual-report/README.md) connects the five primary views to the evidence, design choices and limitations. The [visual package preparation note](docs/submission-package/README.md) lists the technical contents and remaining acceptance work. Both use the merged integration baseline; pending story/accessibility changes and audience results are not presented as completed work.
 
