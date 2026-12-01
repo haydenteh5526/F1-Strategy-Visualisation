@@ -291,6 +291,7 @@ def event_slide() -> None:
     if not clock:
         st.warning('The recorded Virtual Safety Car times are needed for this comparison.')
         return
+    notice = 'Shading shows when the Virtual Safety Car was active. Each dot shows when a lap finished.'
     if view == 'Lap time':
         kind = 'event'
         window = pd.concat([laps[laps.LapNumber.between(c['before'], c['after'])] for c in clock])
@@ -304,16 +305,28 @@ def event_slide() -> None:
         else:
             text = 'No laps without a pit stop that a Virtual Safety Car affected are shown for this selection.'
         reading = 'Higher dots mean slower laps. The dashed line marks the typical normal lap for the selected drivers.'
-    elif view == 'Race position':
-        kind = 'event-position'
-        text = 'Compare the running order before and after each slowdown.'
-        reading = 'Each dot shows a driver’s position at the end of a lap. <b>1 = leading</b>. Hollow marks show pit-stop laps.'
+        notice += ' An <b>amber ring</b> marks an affected lap. The ring can sit past the shading if the lap finished after racing resumed.'
     else:
-        kind = 'event-gap'
-        text = 'See how far behind the leader each driver finished the same lap.'
-        reading = 'Each dot shows seconds behind the first car to finish the same lap. Hollow marks show pit-stop laps.'
-    explain(text, [reading], ['Shading shows the slowdown. An <b>amber ring</b> marks an affected lap. '
-                             'The dot shows when that lap finished, which can be after the slowdown.'])
+        position = view == 'Race position'
+        kind = 'event-position' if position else 'event-gap'
+        metric = 'Position' if position else 'GapToEarliestLapCompletionSeconds'
+        before, after = clock[0]['before'], clock[0]['after']
+        endpoints = laps.loc[laps.LapNumber.isin([before, after])].pivot(index='Driver', columns='LapNumber', values=metric)
+        endpoints = endpoints.reindex(columns=[before, after]).dropna()
+        text = 'None of the selected drivers has a result for both comparison laps around the first Virtual Safety Car.'
+        if not endpoints.empty:
+            driver = (endpoints[after] - endpoints[before]).abs().idxmax()
+            start, end = endpoints.loc[driver]
+            if position:
+                text = f'{N(driver)} went from position {int(start)} on lap {before} to position {int(end)} on lap {after}.'
+            else:
+                start_text = f'{start:.1f} s behind' if start else 'first to finish'
+                end_text = f'{end:.1f} s behind' if end else 'first to finish'
+                text = f'{N(driver)} was {start_text} on lap {before} and {end_text} on lap {after}.'
+        reading = ('Each dot shows a driver’s position at the end of a lap. <b>1 = leading</b>.' if position
+                   else 'Each dot shows seconds behind the first car to finish the same lap.')
+        reading += ' Hollow marks show pit-stop laps.'
+    explain(text, [reading], [notice])
     if view == 'Lap time':
         vsc = laps.loc[laps.HasVSC, 'LapNumber']
         if len(vsc):

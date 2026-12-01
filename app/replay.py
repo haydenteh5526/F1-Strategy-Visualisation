@@ -533,7 +533,7 @@ function eventFrame() {   // Plot the same measure for both periods, at the time
   const gap = 46, ph = 190, pw = (W - M.l - M.r - gap * (cols - 1)) / cols;
   const noteLines = notes.flatMap(t => wrapLines(t, W - M.l - 14)), noteH = 16 * noteLines.length + 12;
   const perRow = Math.max(1, Math.floor((W - M.l - 14) / LEGEND_STEP)), head = 14 + Math.ceil(n / perRow) * 18;
-  const clockLines = wrapLines('Seconds from the start of the slowdown', pw);
+  const clockLines = wrapLines('Seconds from Virtual Safety Car start', pw);
   const blockH = 56 + ph + 46 + 16 * (clockLines.length - 1);
   const allPts = ev.flatMap(e => e.series.flatMap(q => q.points));
   const times = allPts.filter(p => p.time !== null).map(p => p.time);
@@ -578,14 +578,15 @@ function eventFrame() {   // Plot the same measure for both periods, at the time
         s += mark(x, y, d.color, d.dashed,
           `${q.name}, lap ${p.lap}${p.pit ? ' (included a pit stop)' : ''}${p.vscLap ? ' (affected by the Virtual Safety Car)' : ''}: ` +
           (isTime ? `${p.time.toFixed(3)} s` : EVENT_VIEW === 'pos' ? `position ${p.pos}` : `${p.gap.toFixed(3)} s behind the first car to finish that lap`),
-          p.pit && !isTime, p.vscLap);
+          p.pit && !isTime, isTime && p.vscLap);
       }
     });
     if (isTime) {   // The slowest lap shown, called out in whatever free space the panel has.
       const slow = drawn.slice().sort((a, b) => b.time - a.time)[0];
       if (slow) {
         const marks = drawn.filter(p => p !== slow).map(p => ({x: p.x - 6, y: p.y - 6, w: 12, h: 12})), ring = {x: slow.x - 11, y: slow.y - 11, w: 22, h: 22};
-        const at = place([`slowest: ${slow.name}, lap ${slow.lap} · ${slow.time.toFixed(1)} s`, `slowest: ${slow.name} · ${slow.time.toFixed(1)} s`],
+        const label = `${slow.name}, lap ${slow.lap} · ${slow.time.toFixed(1)} s`;
+        const at = place([label],
           [w => ({x: slow.x + 14, y: slow.y - 11}), w => ({x: slow.x - 14 - w, y: slow.y - 11}), w => ({x: slow.x + 14, y: slow.y + 14}), w => ({x: slow.x - 14 - w, y: slow.y + 14}),
            w => ({x: slow.x + 14, y: slow.y - 36}), w => ({x: slow.x - 14 - w, y: slow.y - 36}),
            w => ({x: Math.min(Math.max(slow.x - w / 2, ox + 2), ox + pw - 2 - w), y: slow.y + 18}), w => ({x: Math.min(Math.max(slow.x - w / 2, ox + 2), ox + pw - 2 - w), y: slow.y - 40})],

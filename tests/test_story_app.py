@@ -179,16 +179,28 @@ class StoryAppTests(unittest.TestCase):
     def test_event_comparison_defaults_to_lap_time_and_replaces_the_chart(self):
         self.go_to(4)
         self.assertEqual(self.app.radio[0].value, 'Lap time')
-        for view, kind in [('Lap time', 'event'), ('Race position', 'event-position'), ('Gap at lap end', 'event-gap')]:
+        for view, kind, example in [
+            ('Lap time', 'event', "Hadjar's lap 25 was the slowest affected lap shown at 100.5 s"),
+            ('Race position', 'event-position', 'Antonelli went from position 1 on lap 23 to position 4 on lap 27'),
+            ('Gap at lap end', 'event-gap', 'Antonelli was first to finish on lap 23 and 12.7 s behind on lap 27'),
+        ]:
             with self.subTest(view=view):
                 self.app.radio[0].set_value(view).run()
                 self.assertFalse(self.app.exception)
                 frames = [f for f in self.app.get('iframe') if f.proto.alt in replay.ARIA.values()]
                 self.assertEqual([f.proto.alt for f in frames], [replay.ARIA[kind]])
                 self.assertIn(f'aria-label="{replay.ARIA[kind]}"', frames[0].proto.srcdoc)
+                guide = next(h.proto.body for h in self.app.get('html') if 'f1-takeaway' in h.proto.body)
+                self.assertIn(example, guide)
+                self.assertEqual('<b>amber ring</b>' in guide, view == 'Lap time')
         self.app.multiselect[0].set_value(['Ferrari']).run()
         self.assertEqual(self.app.radio[0].value, 'Gap at lap end')
         self.assertFalse(self.app.exception)
+        guide = next(h.proto.body for h in self.app.get('html') if 'f1-takeaway' in h.proto.body)
+        self.assertIn('Leclerc was 18.6 s behind on lap 23 and 11.8 s behind on lap 27', guide)
+        self.app.radio[0].set_value('Race position').run()
+        guide = next(h.proto.body for h in self.app.get('html') if 'f1-takeaway' in h.proto.body)
+        self.assertIn('Hamilton went from position 4 on lap 23 to position 7 on lap 27', guide)
 
     def test_matched_pace_filter_and_empty_selection(self):
         self.go_to(1)

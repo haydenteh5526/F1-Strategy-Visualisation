@@ -182,16 +182,17 @@ class ReplayRenderTests(unittest.TestCase):
                 self.assertEqual(held, [int(recorded[lap])]*3, (driver, lap))
 
     def test_event_view_marks_a_normal_lap_and_the_slowest_lap(self):
-        drawn = render(self.page('event', 800))
-        self.assertEqual(drawn.count('>Typical lap · 71.8 s<'), 2)
-        self.assertRegex(drawn, r'>slowest: Hadjar(, lap 25)? · 100\.5 s<')
-        self.assertRegex(drawn, r'>slowest: Leclerc(, lap 52)? · 82\.0 s<')
+        for width in (356, 1240):
+            drawn = render(self.page('event', 800), width=width)
+            self.assertEqual(drawn.count('>Typical lap · 71.8 s<'), 2)
+            self.assertIn('>Hadjar, lap 25 · 100.5 s<', drawn)
+            self.assertIn('>Leclerc, lap 52 · 82.0 s<', drawn)
 
     def test_clock_views_use_short_labels_at_phone_width(self):
         # A 420 px window leaves a 356 px chart; the long axis title and one-line key ran past its edge.
         for width in (356, 1240):
             event = render(self.page('event'), width=width)
-            self.assertEqual(event.count('>Seconds from the start of the slowdown<'), 2)
+            self.assertEqual(event.count('>Seconds from Virtual Safety Car start<'), 2)
             self.assertEqual(event.count('>Typical lap · 71.8 s<'), 2)
         narrow, wide = render(self.page('pitclock', 700), width=356), render(self.page('pitclock', 700), width=1240)
         self.assertIn('>Seconds from its start<', narrow)
@@ -314,7 +315,7 @@ class ReplayRenderTests(unittest.TestCase):
         self.assertNotIn('data-reference="typical-lap"', drawn)
         self.assertIsNone(evaluate(replay.html(none_eligible, 'event', 'dark', 800), 'D.normalLap'))
 
-    def test_every_affected_lap_carries_an_amber_ring(self):
+    def test_affected_lap_rings_are_only_drawn_in_the_lap_time_view(self):
         drawn = render(self.page('event', 800))
         events = evaluate(self.page('event', 800), 'D.events')
         points = [p for e in events for s in e['series'] for p in s['points']]
@@ -323,7 +324,9 @@ class ReplayRenderTests(unittest.TestCase):
         # Lap time leaves pit laps out; the position and gap views keep every lap.
         self.assertEqual(drawn.count('class="affected"'), sum(p['time'] is not None for p in affected))
         for kind in ('event-position', 'event-gap'):
-            self.assertEqual(render(self.page(kind)).count('class="affected"'), len(affected))
+            drawn = render(self.page(kind))
+            self.assertNotIn('class="affected"', drawn)
+            self.assertEqual(drawn.count('(affected by the Virtual Safety Car)'), len(affected))
 
     def test_pace_view_shows_sample_counts_and_teammate_shapes(self):
         drawn = render(self.page('pace', 400))
