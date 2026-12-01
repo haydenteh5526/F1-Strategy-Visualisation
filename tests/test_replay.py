@@ -335,11 +335,11 @@ class ReplayRenderTests(unittest.TestCase):
             runs += sum(b-a > 1 for a, b in zip(edges, edges[1:]))   # A line needs two laps next to each other.
             gaps += len(breaks)
         self.assertEqual(drawn.count('<polyline class="stint"'), runs)
-        # The solid or dashed line never crosses a left-out lap; a faint dotted line does, one per gap.
+        # The solid or dashed line never crosses a left-out lap; a dotted line does, one per gap.
         self.assertGreater(gaps, 0)
         groups = re.findall(r'<g class="gap">(.*?)</g>', drawn)
         self.assertEqual(len(groups), gaps)
-        for group in groups:   # A faint dotted line, and an invisible wider line on top so the hover text is easy to reach.
+        for group in groups:   # A dotted line, and an invisible wider line on top so the hover text is easy to reach.
             self.assertRegex(group, r'<line [^>]*stroke-dasharray="1 4"')
             self.assertRegex(group, r'<line class="hover" [^>]*stroke="transparent" stroke-width="8"')
 

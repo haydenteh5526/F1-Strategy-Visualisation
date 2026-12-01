@@ -86,6 +86,32 @@ class ContrastTests(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which('node'), 'needs Node.js to run the replay script')
+class RenderedContrastTests(unittest.TestCase):
+    """Check what the dashboard's own drawing script outputs, not only the colour list."""
+
+    def test_every_line_and_dot_on_the_tyre_age_view_keeps_3_to_1(self):
+        laps = charts.load_data(ROOT/'data/processed/austria-2026')['laps']
+        data = {c.lower() for c in charts.COMPOUND_COLORS + charts.TEAM_COLORS['dark'] + charts.TEAM_COLORS['light']}
+        for mode in ('dark', 'light'):
+            surface, checked, dotted = charts.SURFACE[mode], 0, 0
+            drawn = render(replay.html(laps, 'tyres', mode, 650), width=1240)
+            for tag, attrs in re.findall(r'<(line|polyline|circle|path)\b([^>]*)>', drawn):
+                opacity = float((re.search(r'\bopacity="([\d.]+)"', attrs) or [None, 1])[1])
+                for paint in ('stroke', 'fill'):
+                    colour = re.search(rf'\b{paint}="(#[0-9a-fA-F]{{6}})"', attrs)
+                    if not colour or colour.group(1).lower() not in data:
+                        continue   # Gridlines, the key in the text colour and the invisible hover lines are not data marks.
+                    alpha = opacity * float((re.search(rf'\b{paint}-opacity="([\d.]+)"', attrs) or [None, 1])[1])
+                    seen = blend(colour.group(1), surface, alpha)
+                    with self.subTest(mode=mode, mark=f'<{tag}{attrs[:80]}'):
+                        self.assertGreaterEqual(contrast(seen, surface), 3)
+                    checked += 1
+                    dotted += 'stroke-dasharray="1 4"' in attrs
+            self.assertGreater(checked, 300, mode)   # Every lap dot, line and label pointer is in the check...
+            self.assertGreater(dotted, 0, mode)      # ...including the dotted gap lines.
+
+
+@unittest.skipUnless(shutil.which('node'), 'needs Node.js to run the replay script')
 class ClippingTests(unittest.TestCase):
     """Estimate each text's extent and check it stays inside the drawing; a browser audit covers the exact fit."""
     SIZE = {'axis': 5.6, 'label': 6.9, 'counter': 10.5}

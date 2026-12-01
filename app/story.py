@@ -209,7 +209,7 @@ def tyre_slide() -> None:
     panel_rows = -(-laps.Driver.nunique()//2)
     st.iframe(replay.html(laps, 'tyres', mode, 190*panel_rows+90), alt=replay.ARIA['tyres'])
     st.caption('Each dot is one normal racing lap, coloured by tyre and labelled with its tyre and lap count. '
-               'A line joins laps next to each other on the same set; a faint dotted line crosses laps left out, and hovering over it '
+               'A line joins laps next to each other on the same set; a dotted line crosses laps left out, and hovering over it '
                'says which laps and why. Sparse stints may not support a trend.')
     st.markdown('#### Recorded stints and eligible observations')
     context = context.rename(columns={

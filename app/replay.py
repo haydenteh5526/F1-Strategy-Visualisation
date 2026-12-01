@@ -110,7 +110,7 @@ def race_data(laps: pd.DataFrame, mode: str) -> dict:
 ARIA = {
     'timeline': 'Tyre stints for each driver across the race. Each bar is one set of tyres, labelled Soft, Medium or Hard, with pit stops as gaps and Virtual Safety Car laps shaded.',
     'pace': 'Typical lap time and the middle half of normal racing laps for each driver, with the number of laps behind each.',
-    'tyres': 'Lap time against tyre age for each driver, one dot per normal racing lap, coloured by tyre, with a line joining laps next to each other in a stint and a faint dotted line across laps left out. A second set of the same tyre has a dashed line.',
+    'tyres': 'Lap time against tyre age for each driver, one dot per normal racing lap, coloured by tyre, with a line joining laps next to each other in a stint and a dotted line across laps left out. A second set of the same tyre has a dashed line.',
     'pitclock': 'Pit stops near each Virtual Safety Car on one shared clock, one row per stop, with a label beside each saying whether the car was in the pit lane during it.',
     'event': 'Lap time, race position and seconds behind the first car at each lap completion around both Virtual Safety Car periods. Amber rings mark laps a Virtual Safety Car affected.',
     'positions': "Each driver's race position after every lap, with pit stops marked.",
@@ -335,7 +335,8 @@ function tyreFrame(t) {  // One panel per driver: the car draws each stint as it
     for (const [stint, laps] of Object.entries(stints)) {
       const c = D.tyres[laps[0].compound], again = setOf[stint] > 1;
       // A line joins laps next to each other in the stint, so each stint reads as one shape. A later set of the same tyre is dashed,
-      // so two stints in one colour can be told apart. Where laps were left out, a faint dotted line crosses the gap and says why.
+      // so two stints in one colour can be told apart. Where laps were left out, a dotted line crosses the gap and says why; it is
+      // drawn at full strength, because Medium and Hard fall below 3:1 on white when faded, and the dots alone mark it as a gap.
       let run = [];
       const join = () => { if (run.length > 1) s += `<polyline class="stint" points="${run.map(l => `${xs(l.age)},${ys(l.time)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="1.5"${again ? ' stroke-dasharray="5 3"' : ''}/>`; run = []; };
       laps.forEach((l, k) => {
@@ -346,7 +347,7 @@ function tyreFrame(t) {  // One panel per driver: the car draws each stint as it
           // The dotted line is thin and gappy, so an invisible wider line on top carries the hover text too.
           const ends = `x1="${xs(prev.age)}" y1="${ys(prev.time)}" x2="${xs(l.age)}" y2="${ys(l.time)}"`;
           s += `<g class="gap"><title>${esc(leftOut(d, prev.lap, l.lap))}</title>`
-             + `<line ${ends} stroke="${c}" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round" opacity=".8"/>`
+             + `<line ${ends} stroke="${c}" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round"/>`
              + `<line class="hover" ${ends} stroke="transparent" stroke-width="8"/></g>`;
         }
         run.push(l);
