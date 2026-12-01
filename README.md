@@ -6,7 +6,7 @@ A group data visualisation project for F1 fans, initially studying the 2026 Aust
 
 ## Current status
 
-The audience brief, data audit, preparation pipeline and story prototype are available. We retain all 426 selected laps and mark 361 as eligible for normal-racing pace comparisons. Pit/VSC and pace/tyre exploration are merged. The dashboard offers whole-race pace context and matched race-window comparisons, with stint accounting alongside the tyre-age view. No audience sessions were recorded (#8 closed as not planned). After the class demo, the lecturer said the Virtual Safety Car chart and some other charts were too confusing, so those charts were simplified; see the [story review](docs/story-review.md#simplification-after-the-lecturers-feedback).
+The audience brief, data audit, preparation pipeline and story prototype are available. We retain all 426 selected laps and mark 361 as eligible for normal-racing pace comparisons. Pit/VSC and pace/tyre exploration are merged. The dashboard offers whole-race pace context and matched race-window comparisons, with stint accounting alongside the tyre-age view. No audience sessions were recorded (#8 closed as not planned). After the class demo, the lecturer said the Virtual Safety Car chart and some other charts were too confusing, so the pit-stop chart was redesigned and some others simplified; see the [story review](docs/story-review.md#simplification-after-the-lecturers-feedback).
 
 ## Research questions
 

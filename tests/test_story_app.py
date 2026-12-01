@@ -103,13 +103,14 @@ class StoryAppTests(unittest.TestCase):
 
     def test_pit_takeaway_explains_flags_and_overlap_for_each_team(self):
         self.go_to(3)
-        no_overlap = 'No car was in the pit lane during a Virtual Safety Car.'
         expectations = {
-            'Ferrari': ('1 pit visit was on a lap marked with a Virtual Safety Car flag.',
+            'Ferrari': ("1 of the selected drivers' pit visits was on a lap marked with a Virtual Safety Car flag.",
                         'It (Hamilton on lap 25) was in the pit lane during a Virtual Safety Car.'),
-            'Mercedes': ('2 pit visits were on laps marked with a Virtual Safety Car flag.', no_overlap,
+            'Mercedes': ("2 of the selected drivers' pit visits were on laps marked with a Virtual Safety Car flag.",
+                         "None of the selected drivers' pit visits overlapped a Virtual Safety Car.",
                          'ended just 0.132 s before it began'),
-            'Red Bull Racing': ('None of the pit visits shown were on laps with a Virtual Safety Car flag.', no_overlap),
+            'Red Bull Racing': ("None of the selected drivers' pit visits were on laps with a Virtual Safety Car flag, "
+                                'and none overlapped one.',),
         }
         for team, phrases in expectations.items():
             with self.subTest(team=team):
@@ -118,18 +119,27 @@ class StoryAppTests(unittest.TestCase):
                 guide = next(h.proto.body for h in self.app.get('html') if 'f1-takeaway' in h.proto.body)
                 for phrase in phrases:
                     self.assertIn(phrase, guide)
+                # Hamilton (Ferrari) was in the pit lane during one, so a filtered page must not claim no car was.
+                self.assertNotIn('No car', guide)
                 if team == 'Ferrari':   # Its one flagged visit did overlap, so "only" would mislead.
                     self.assertNotIn('Only 1', guide)
 
     def test_pit_summary_line_agrees_in_number_for_each_team(self):
         self.go_to(3)
-        expected = {'Ferrari': 'Of the 6 pit visits shown, 1 has a Virtual Safety Car flag on the entry or exit lap, and it overlaps a Virtual Safety Car',
-                    'Mercedes': 'Of the 4 pit visits shown, 2 have a Virtual Safety Car flag on the entry or exit lap, but none overlaps a Virtual Safety Car',
-                    'Red Bull Racing': 'None of the 4 pit visits shown has a Virtual Safety Car flag on the entry or exit lap.'}
+        near = ' The chart shows only the visits near each Virtual Safety Car.'
+        expected = {None: 'Across the whole race, the six selected drivers made 14 pit visits: 3 have a Virtual Safety Car flag on the '
+                          'entry or exit lap, but 1 overlaps a Virtual Safety Car in the recorded timestamps.' + near,
+                    'Ferrari': 'Across the whole race, the two selected drivers made 6 pit visits: 1 has a Virtual Safety Car flag on the '
+                               'entry or exit lap, and it overlaps a Virtual Safety Car in the recorded timestamps.' + near,
+                    'Mercedes': 'Across the whole race, the two selected drivers made 4 pit visits: 2 have a Virtual Safety Car flag on the '
+                                'entry or exit lap, but none overlaps a Virtual Safety Car in the recorded timestamps.' + near,
+                    'Red Bull Racing': 'Across the whole race, the two selected drivers made 4 pit visits, and none has a Virtual Safety '
+                                       'Car flag on the entry or exit lap.' + near}
         for team, line in expected.items():
-            with self.subTest(team=team):
-                self.app.multiselect[0].set_value([team]).run()
-                self.assertTrue(any(m.value.startswith(line) for m in self.app.markdown), [m.value for m in self.app.markdown][:3])
+            with self.subTest(team=team or 'all'):
+                if team:
+                    self.app.multiselect[0].set_value([team]).run()
+                self.assertIn(line, [m.value for m in self.app.markdown])
 
     def test_every_slide_explains_itself_in_plain_english(self):
         for slide in range(6):
@@ -148,7 +158,7 @@ class StoryAppTests(unittest.TestCase):
         self.go_to(3)
         self.assertIn('Only 1 (Hamilton on lap 25) was in the pit lane during a Virtual Safety Car.', takeaway())
         self.go_to(4)
-        self.assertIn("During the first Virtual Safety Car, the slowest lap without a pit stop was Hadjar's lap 25 at 100.5 s, "
+        self.assertIn("The slowest lap shown that a Virtual Safety Car affected, leaving out pit stops, was Hadjar's lap 25 at 100.5 s, "
                       'against about 72 s for a typical normal racing lap', takeaway())
         self.app.multiselect[0].set_value(['Ferrari']).run()
         self.assertFalse(self.app.exception)
@@ -218,18 +228,6 @@ class StoryAppTests(unittest.TestCase):
         self.assertIn("Verstappen's; on matched laps", takeaway())   # Every gap points the same way, so no "but".
         self.app.multiselect[0].set_value(['Ferrari']).run()
         self.assertIn('(6 pairs, on tyres 1 lap older)', takeaway())
-
-    def test_event_view_switches_virtual_safety_car_and_adds_rows_on_request(self):
-        self.go_to(4)
-        frame = lambda: next(f.proto.srcdoc for f in self.app.get('iframe') if f.proto.alt == replay.ARIA['event'])
-        self.assertIn('"view": {"event": 0, "rows": 1}', frame())
-        self.app.radio(key='event-vsc').set_value('Second Virtual Safety Car').run()
-        self.assertFalse(self.app.exception)
-        guide = next(h.proto.body for h in self.app.get('html') if 'f1-takeaway' in h.proto.body)
-        self.assertIn("During the second Virtual Safety Car, the slowest lap without a pit stop was Leclerc's lap 52 at 82.0 s", guide)
-        self.assertIn('"view": {"event": 1, "rows": 1}', frame())
-        self.app.toggle(key='event-more').set_value(True).run()
-        self.assertIn('"view": {"event": 1, "rows": 3}', frame())
 
     def test_no_view_shows_the_vsc_abbreviation_or_driver_codes(self):
         for slide in range(6):

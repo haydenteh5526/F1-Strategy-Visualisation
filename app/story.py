@@ -209,7 +209,8 @@ def tyre_slide() -> None:
     panel_rows = -(-laps.Driver.nunique()//2)
     st.iframe(replay.html(laps, 'tyres', mode, 190*panel_rows+90), alt=replay.ARIA['tyres'])
     st.caption('Each dot is one normal racing lap, coloured by tyre and labelled with its tyre and lap count. '
-               'A line joins laps next to each other on the same set; it breaks where a lap is left out. Sparse stints may not support a trend.')
+               'A line joins laps next to each other on the same set; a faint dotted line crosses laps left out, and hovering over it '
+               'says which laps and why. Sparse stints may not support a trend.')
     st.markdown('#### Recorded stints and eligible observations')
     context = context.rename(columns={
         'Stint': 'Stint number', 'FirstLap': 'First race lap', 'LastLap': 'Last race lap',
@@ -235,11 +236,12 @@ def pit_slide() -> None:
     flagged = sum(v['whole'] for v in visits_clock)
     overlapping = [v for v in visits_clock if v['overlap'] > 0]
     close = [v for v in visits_clock if v['near'] and v['overlap'] == 0]
+    # Name the selection, so a filtered page never reads as a statement about the whole field.
+    whose = "the selected drivers' pit visits"
     if flagged:
-        flagged_label = 'visit was on a lap' if flagged == 1 else 'visits were on laps'
-        text = f'{flagged} pit {flagged_label} marked with a Virtual Safety Car flag.'
+        text = f"{flagged} of {whose} {'was on a lap' if flagged == 1 else 'were on laps'} marked with a Virtual Safety Car flag."
     else:
-        text = 'None of the pit visits shown were on laps with a Virtual Safety Car flag.'
+        text = f'None of {whose} were on laps with a Virtual Safety Car flag.'
     if overlapping:
         names = ', '.join(f"{N(v['driver'])} on lap {v['entryLap']}" for v in overlapping)
         was = 'was' if len(overlapping) == 1 else 'were'
@@ -247,24 +249,30 @@ def pit_slide() -> None:
             text += f' Only {len(overlapping)} ({names}) {was} in the pit lane during a Virtual Safety Car.'
         else:   # Every flagged visit overlapped, so "only" would mislead.
             text += f" {'It' if flagged == 1 else f'All {flagged}'} ({names}) {was} in the pit lane during a Virtual Safety Car."
+    elif flagged:
+        text += f' None of {whose} overlapped a Virtual Safety Car.'
     else:
-        text += ' No car was in the pit lane during a Virtual Safety Car.'
+        text = text[:-1] + ', and none overlapped one.'
     if close:
         text += ' ' + ' '.join(f"{N(v['driver'])}'s lap {v['entryLap']} stop ended just {v['nearest']:.3f} s before it began, too close to call." for v in close)
-    explain(text, ['Each <b>bar</b> is a car in the pit lane, from entering to leaving. The <b>yellow zone</b> is the Virtual Safety Car, '
-                   'from <b>Starts</b> to <b>Racing again</b>. Only drivers who pitted near it are shown.'],
-            ['A flag on a lap only means the Virtual Safety Car was out at some point in that lap; the badge says what really happened.'])
-    k = len(overlapping)
+    explain(text, ['Each <b>bar</b> is one car going through the pit lane. The <b>yellow zone</b> is the Virtual Safety Car; its lighter end '
+                   'is when it is ending. The label beside each stop says whether it happened during it.'],
+            ['A flag on a lap only means the Virtual Safety Car was out at some point in that lap; the label says what really happened.'])
+    k, drivers = len(overlapping), laps.Driver.nunique()
+    # The count is every visit the selected drivers made in the race; the chart below only shows those near a Virtual Safety Car.
+    made = (f"Across the whole race, the {['', 'one', 'two', 'three', 'four', 'five', 'six'][drivers] if drivers <= 6 else drivers} "
+            f"selected driver{'s' if drivers != 1 else ''} made {len(visits_clock)} pit visit{'s' if len(visits_clock) != 1 else ''}")
     if not flagged:
-        summary = f'None of the {len(visits_clock)} pit visits shown has a Virtual Safety Car flag on the entry or exit lap.'
+        summary = f'{made}, and none has a Virtual Safety Car flag on the entry or exit lap.'
     else:
-        summary = (f"Of the {len(visits_clock)} pit visits shown, {flagged} {'has' if flagged == 1 else 'have'} a Virtual Safety Car "
+        summary = (f"{made}: {flagged} {'has' if flagged == 1 else 'have'} a Virtual Safety Car "
                    'flag on the entry or exit lap, ' + ((f"and {'it overlaps' if flagged == 1 else 'all overlap'}") if k == flagged else
                                                        f"but {'none overlaps' if k == 0 else f'{k} overlaps' if k == 1 else f'{k} overlap'}")
                    + ' a Virtual Safety Car in the recorded timestamps.')
-    st.write(summary)
-    st.iframe(replay.html(laps, 'pitclock', mode, 260), alt=replay.ARIA['pitclock'])
-    st.caption('Each bar is one pit-lane visit, from entering to leaving, on the recorded clock of the nearest Virtual Safety Car. '
+    st.write(summary + ' The chart shows only the visits near each Virtual Safety Car.')
+    st.iframe(replay.html(laps, 'pitclock', mode, 300), alt=replay.ARIA['pitclock'])
+    st.caption('Each bar is one pit-lane visit, from entering to leaving, on the recorded clock of the Virtual Safety Car it is near. '
+               'Both Virtual Safety Cars share one scale, so their lengths compare. '
                'A visit within 1 second of its start or end is called too close to call: that rule is a caution, not a measured '
                'accuracy. The bar is the whole trip through the pit lane, not the time the car stood still or the time lost. '
                'Chart 1 shows every pit stop in the race.')
@@ -279,34 +287,32 @@ def pit_slide() -> None:
 
 def event_slide() -> None:
     clock = replay.vsc_clock()
-    if not clock:
-        st.warning('The pit/VSC exploration files in docs/pit-vsc-exploration are needed for this view.')
-        return
-    # One Virtual Safety Car at a time, and only lap times unless the viewer asks for more, so there is less to take in at once.
-    labels = [c['label'] for c in clock]
-    chosen = labels.index(st.radio('Virtual Safety Car', labels, horizontal=True, key='event-vsc'))
-    more = st.toggle('Also show race position and gap to the leader', key='event-more')
-    c = clock[chosen]
-    window = laps[laps.LapNumber.between(c['before'], c['after'])]
+    window = pd.concat([laps[laps.LapNumber.between(c['before'], c['after'])] for c in clock]) if clock else laps.iloc[0:0]
     affected = window.loc[window.HasVSC & ~(window.IsFirstLap | window.IsPitInLap | window.IsPitOutLap)]
     if not affected.empty:
         slowest = affected.loc[affected.LapTimeSeconds.idxmax()]
-        text = (f"During the {c['label'][0].lower()+c['label'][1:]}, the slowest lap without a pit stop was {N(slowest.Driver)}'s lap "
+        text = (f"The slowest lap shown that a Virtual Safety Car affected, leaving out pit stops, was {N(slowest.Driver)}'s lap "
                 f'{int(slowest.LapNumber)} at {slowest.LapTimeSeconds:.1f} s')
         text += (f', against about {pace.LapTimeSeconds.median():.0f} s for a typical normal racing lap.' if len(pace)
                  else '. There are no normal racing laps in this selection to compare it with.')
     else:
-        text = f"No laps without a pit stop were affected by the {c['label'][0].lower()+c['label'][1:]} for this selection."
-    explain(text, ['One line per driver, lap by lap: the higher the dot, the slower the lap. The yellow band is the laps the '
-                   'Virtual Safety Car affected; the dashed line is a typical normal lap.'],
-            ['Cars were also pitting at the same time, so this shows what happened, not what the Virtual Safety Car caused.'])
+        text = 'No laps without a pit stop that a Virtual Safety Car affected are shown for this selection.'
+    explain(text, ['There is one set of panels for each Virtual Safety Car. The clock shows seconds since it started (<b>0 s</b>), so left of 0 is before it.',
+                   'Top row: lap times. Middle row: race position (1 = leading). Bottom row: seconds behind the first car to finish that lap.',
+                   'Each dot is one lap, placed at the moment its car <b>finished</b> that lap. The lap-time row omits pit-entry and pit-exit laps. '
+                   'In the other two rows, a <b>hollow dot</b> marks one of those laps.',
+                   'An <b>amber ring</b> marks a lap the Virtual Safety Car affected.'],
+            ['When shown, the dashed line marks the median normal racing lap for the selected drivers across the whole race. Use it as context for each ringed lap.',
+             'The yellow zone shows the Virtual Safety Car status at that moment on the clock. A ringed lap can finish after the zone ends, because it was run partly under it.',
+             'Positions and lap-boundary intervals also move because cars were pitting at the same time. This shows what happened, not what the Virtual Safety Car caused.'])
     vsc = laps.loc[laps.HasVSC, 'LapNumber']
     st.write(f'The Virtual Safety Car periods affected laps {lap_ranges(vsc)}. These laps are left out of pace comparisons but belong '
              'in the event explanation, so every non-pit affected lap is kept here.' if len(vsc) else 'No Virtual Safety Car laps for the selected teams.')
-    st.iframe(replay.html(laps, 'event', mode, 900 if more else 560, {'event': chosen, 'rows': 3 if more else 1}), alt=replay.ARIA['event'])
-    st.caption('Each dot is one completed lap; pit-entry and pit-exit laps are left out of the lap times, so a line can break there. '
-               + ('The gap is seconds behind the first car of the whole field to finish that lap, measured at the line, not a live gap. ' if more else '')
-               + 'Changes across these laps include pit stops and other racing, so they do not isolate the effect of the Virtual Safety Car.')
+    st.iframe(replay.html(laps, 'event', mode, 800), alt=replay.ARIA['event'])
+    st.caption('Each dot sits at the moment a car finished a lap, with nothing drawn between laps. The bottom row compares cars on the '
+               'same lap: seconds behind the first car of the whole field to finish it, which is not a live gap, and that first car can '
+               'differ from lap to lap. Changes across these windows include pit activity and other racing, so they do not isolate '
+               'the effect of the Virtual Safety Car.')
 
 
 def positions_slide() -> None:
