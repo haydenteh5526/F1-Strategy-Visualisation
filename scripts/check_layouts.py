@@ -1,6 +1,6 @@
 """Check every dashboard view at several window widths for clipped chart text and sideways scrolling.
 
-Starts the Streamlit story app, opens each view with ``?chart=N`` (and view 2 again with "Matched race windows" selected)
+Starts the Streamlit story app, opens each view with ``?chart=N`` (including the alternate pace and event comparisons)
 in headless Chromium, waits for its chart to draw and checks that:
 - a chart was actually inspected (a view whose chart never drew, or is empty, fails);
 - the page and each chart do not scroll sideways;
@@ -76,9 +76,9 @@ def wait_for(url: str, seconds: float = 60) -> None:
     raise RuntimeError(f'Streamlit did not start at {url}')
 
 
-# (view number, label, pace comparison to select or None). View 2's matched chart is drawn on the main page, not in a frame.
+# (view number, label, comparison option to select or None).
 CASES = [(1, '1', None), (2, '2', None), (2, '2 matched', 'Matched race windows'), (3, '3', None), (4, '4', None),
-         (5, '5', None), (6, '6', None)]
+         (5, '5 lap time', None), (5, '5 position', 'Race position'), (5, '5 gap', 'Gap at lap end'), (6, '6', None)]
 MIN_BADGES = {'4': 3}   # The pit view always shows a badge for each VSC-flagged visit (three with all teams selected).
 
 

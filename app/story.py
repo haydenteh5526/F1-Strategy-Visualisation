@@ -287,32 +287,40 @@ def pit_slide() -> None:
 
 def event_slide() -> None:
     clock = replay.vsc_clock()
-    window = pd.concat([laps[laps.LapNumber.between(c['before'], c['after'])] for c in clock]) if clock else laps.iloc[0:0]
-    affected = window.loc[window.HasVSC & ~(window.IsFirstLap | window.IsPitInLap | window.IsPitOutLap)]
-    if not affected.empty:
-        slowest = affected.loc[affected.LapTimeSeconds.idxmax()]
-        text = (f"The slowest lap shown that a Virtual Safety Car affected, leaving out pit stops, was {N(slowest.Driver)}'s lap "
-                f'{int(slowest.LapNumber)} at {slowest.LapTimeSeconds:.1f} s')
-        text += (f', against about {pace.LapTimeSeconds.median():.0f} s for a typical normal racing lap.' if len(pace)
-                 else '. There are no normal racing laps in this selection to compare it with.')
+    view = st.radio('Compare by', ['Lap time', 'Race position', 'Gap at lap end'], horizontal=True)
+    if not clock:
+        st.warning('The recorded Virtual Safety Car times are needed for this comparison.')
+        return
+    if view == 'Lap time':
+        kind = 'event'
+        window = pd.concat([laps[laps.LapNumber.between(c['before'], c['after'])] for c in clock])
+        affected = window.loc[window.HasVSC & ~(window.IsFirstLap | window.IsPitInLap | window.IsPitOutLap)]
+        if not affected.empty:
+            slowest = affected.loc[affected.LapTimeSeconds.idxmax()]
+            text = (f"{N(slowest.Driver)}'s lap {int(slowest.LapNumber)} was the slowest affected lap shown at "
+                    f'{slowest.LapTimeSeconds:.1f} s.')
+            text += (f' A typical normal lap took {pace.LapTimeSeconds.median():.1f} s.' if len(pace)
+                     else ' The selection has no normal racing laps for comparison.')
+        else:
+            text = 'No laps without a pit stop that a Virtual Safety Car affected are shown for this selection.'
+        reading = 'Higher dots mean slower laps. The dashed line marks the typical normal lap for the selected drivers.'
+    elif view == 'Race position':
+        kind = 'event-position'
+        text = 'Compare the running order before and after each slowdown.'
+        reading = 'Each dot shows a driver’s position at the end of a lap. <b>1 = leading</b>. Hollow marks show pit-stop laps.'
     else:
-        text = 'No laps without a pit stop that a Virtual Safety Car affected are shown for this selection.'
-    explain(text, ['There is one set of panels for each Virtual Safety Car. The clock shows seconds since it started (<b>0 s</b>), so left of 0 is before it.',
-                   'Top row: lap times. Middle row: race position (1 = leading). Bottom row: seconds behind the first car to finish that lap.',
-                   'Each dot is one lap, placed at the moment its car <b>finished</b> that lap. The lap-time row omits pit-entry and pit-exit laps. '
-                   'In the other two rows, a <b>hollow dot</b> marks one of those laps.',
-                   'An <b>amber ring</b> marks a lap the Virtual Safety Car affected.'],
-            ['When shown, the dashed line marks the median normal racing lap for the selected drivers across the whole race. Use it as context for each ringed lap.',
-             'The yellow zone shows the Virtual Safety Car status at that moment on the clock. A ringed lap can finish after the zone ends, because it was run partly under it.',
-             'Positions and lap-boundary intervals also move because cars were pitting at the same time. This shows what happened, not what the Virtual Safety Car caused.'])
-    vsc = laps.loc[laps.HasVSC, 'LapNumber']
-    st.write(f'The Virtual Safety Car periods affected laps {lap_ranges(vsc)}. These laps are left out of pace comparisons but belong '
-             'in the event explanation, so every non-pit affected lap is kept here.' if len(vsc) else 'No Virtual Safety Car laps for the selected teams.')
-    st.iframe(replay.html(laps, 'event', mode, 800), alt=replay.ARIA['event'])
-    st.caption('Each dot sits at the moment a car finished a lap, with nothing drawn between laps. The bottom row compares cars on the '
-               'same lap: seconds behind the first car of the whole field to finish it, which is not a live gap, and that first car can '
-               'differ from lap to lap. Changes across these windows include pit activity and other racing, so they do not isolate '
-               'the effect of the Virtual Safety Car.')
+        kind = 'event-gap'
+        text = 'See how far behind the leader each driver finished the same lap.'
+        reading = 'Each dot shows seconds behind the first car to finish the same lap. Hollow marks show pit-stop laps.'
+    explain(text, [reading], ['Shading shows the slowdown. An <b>amber ring</b> marks an affected lap. '
+                             'The dot shows when that lap finished, which can be after the slowdown.'])
+    if view == 'Lap time':
+        vsc = laps.loc[laps.HasVSC, 'LapNumber']
+        if len(vsc):
+            st.caption(f'The Virtual Safety Car periods affected laps {lap_ranges(vsc)}. Pit-entry and pit-exit laps are omitted here.')
+    st.iframe(replay.html(laps, kind, mode, 380), alt=replay.ARIA[kind])
+    timing_note = 'The first car to finish a lap can change from lap to lap. ' if view == 'Gap at lap end' else ''
+    st.caption(timing_note + 'Pit stops and normal racing also affect these observations.')
 
 
 def positions_slide() -> None:
@@ -331,7 +339,7 @@ SLIDES = {'1. Which tyre sequences did the drivers use?': overview_slide,
           '2. How do lap times and consistency compare in normal racing?': pace_slide,
           '3. How does lap time vary with tyre age?': tyre_slide,
           '4. Which pit visits overlap a Virtual Safety Car?': pit_slide,
-          '5. What do the laps around each Virtual Safety Car show?': event_slide,
+          '5. How much slower were laps around each Virtual Safety Car?': event_slide,
           'Extra: positions through the race': positions_slide}
 
 
