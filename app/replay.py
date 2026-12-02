@@ -55,8 +55,9 @@ def event_data(laps: pd.DataFrame, order: list[str], clock: list[dict]) -> list[
                  'vscLap': bool(r.HasVSC), 'pit': bool(r.IsPitInLap or r.IsPitOutLap)} for r in rows.itertuples()]})
             affected = rows.loc[rows.HasVSC]
             if len(affected) and affected[~(affected.IsFirstLap | affected.IsPitInLap | affected.IsPitOutLap)].empty:
-                notes.append(f"{charts.name(driver)} has no lap-time dot in the {c['label'][0].lower()+c['label'][1:]}: "
-                             'both laps it affected were pit-stop laps, which are left out.')
+                label = c['label'][0].lower() + c['label'][1:]
+                notes.append(f"{charts.name(driver)} has no affected lap-time dot in the {label}: "
+                             'the affected laps included pit stops.')
         events.append({**c, 'series': series, 'notes': notes,
                        'ending_x': c['ending']-c['start'], 'clear_x': c['clear']-c['start']})
     return events
@@ -112,16 +113,19 @@ ARIA = {
     'pace': 'Typical lap time and the middle half of normal racing laps for each driver, with the number of laps behind each.',
     'tyres': 'Lap time against tyre age for each driver, one dot per normal racing lap, coloured by tyre, with a line joining laps next to each other in a stint and a dotted line across laps left out. A second set of the same tyre has a dashed line.',
     'pitclock': 'Pit stops near each Virtual Safety Car on one shared clock, one row per stop, with a label beside each saying whether the car was in the pit lane during it.',
-    'event': 'Lap time, race position and seconds behind the first car at each lap completion around both Virtual Safety Car periods. Amber rings mark laps a Virtual Safety Car affected.',
+    'event': 'Lap time around both Virtual Safety Car periods. Higher points are slower laps. Amber rings mark affected laps.',
+    'event-position': 'Race position at the end of each lap around both Virtual Safety Car periods. Position one is leading. Hollow marks show pit-stop laps.',
+    'event-gap': 'Gap at lap end around both Virtual Safety Car periods. Each point is seconds behind the first car to finish the same lap. Hollow marks show pit-stop laps.',
     'positions': "Each driver's race position after every lap, with pit stops marked.",
 }
 
 
 def html(laps: pd.DataFrame, kind: str, mode: str, height: int) -> str:
-    """kind is 'timeline', 'pace', 'tyres', 'pitclock', 'event' or 'positions'."""
+    """Render a replay or one comparison using its view-specific description."""
     return (TEMPLATE.replace('%DATA%', json.dumps(race_data(laps, mode)))
             .replace('%KIND%', kind).replace('%HEIGHT%', str(height))
-            .replace('%PANELS%', 'panels' if kind in ('pitclock', 'event') else '').replace('%ARIA%', ARIA[kind]))
+            .replace('%PANELS%', 'panels' if kind == 'pitclock' or kind.startswith('event') else '')
+            .replace('%ARIA%', ARIA[kind]))
 
 
 TEMPLATE = r'''<!doctype html><html><head><meta charset="utf-8">
@@ -517,82 +521,102 @@ function pitFrame() {   // One block per Virtual Safety Car on one shared clock:
   fitFrame(bottom + 44);
 }
 
-function eventFrame() {   // Lap time, position and gap at each lap completion around each Virtual Safety Car; nothing is drawn between laps.
+const EVENT_VIEW = {'event': 'time', 'event-position': 'pos', 'event-gap': 'gap'}[KIND];
+
+function eventFrame() {   // Plot the same measure for both periods, at the time each lap finished.
   const W = svg.clientWidth || 900, ev = D.events, n = D.drivers.length;
   if (!ev.length) return missing('Needs the pit/VSC exploration files in docs/pit-vsc-exploration (merged in #14).');
-  const notes = ['Hollow dot = a lap that included a pit stop (these laps are left out of the lap-time row).',
-                 'Amber ring = a lap a Virtual Safety Car affected. Each dot sits where its lap finished, so an affected lap can finish after it is over.',
-                 ...ev.flatMap(e => e.notes)];
-  const stacked = W < 900, cols = stacked ? 1 : ev.length, M = {l: 70, r: 20}, gap = 46, rowGap = 28, ph = 150, noteLines = notes.flatMap(t => wrapLines(t, W - M.l - 14)), noteH = 16 * noteLines.length + 12;
-  const perRow = Math.max(1, Math.floor((W - M.l - 14) / LEGEND_STEP)), legendRows = Math.ceil(n / perRow), keyY = 14 + legendRows * 18, narrow = W < 640, head = keyY + (narrow ? 16 : 0) + 22;
-  const pw = (W - M.l - M.r - gap * (cols - 1)) / cols, blockH = 56 + 3 * ph + 2 * rowGap + 56;
+  const isTime = EVENT_VIEW === 'time';
+  const notes = isTime ? ev.flatMap(e => e.notes) : [];
+  if (isTime && D.normalLap === null) notes.unshift('There are no normal racing laps for this selection.');
+  const stacked = W < 900, cols = stacked ? 1 : ev.length, M = {l: 52, r: 18};
+  const gap = 46, ph = 190, pw = (W - M.l - M.r - gap * (cols - 1)) / cols;
+  const noteLines = notes.flatMap(t => wrapLines(t, W - M.l - 14)), noteH = 16 * noteLines.length + 12;
+  const perRow = Math.max(1, Math.floor((W - M.l - 14) / LEGEND_STEP)), head = 14 + Math.ceil(n / perRow) * 18;
+  const clockLines = wrapLines('Seconds from Virtual Safety Car start', pw);
+  const blockH = 56 + ph + 46 + 16 * (clockLines.length - 1);
   const allPts = ev.flatMap(e => e.series.flatMap(q => q.points));
-  const times = allPts.filter(p => p.time !== null).map(p => p.time), timeLo = Math.floor(Math.min(...times)) - 1, timeHi = Math.ceil(Math.max(...times)) + 1;
-  const maxPos = Math.max(...allPts.map(p => p.pos)), maxGap = Math.ceil(Math.max(...allPts.map(p => p.gap)) / 10) * 10;
-  const rows = [{title: 'Lap time (s)', f: p => p.time, skipPit: true, lo: timeLo, hi: timeHi, step: 5},
-                {title: 'Race position (1 = leading)', f: p => p.pos, lo: 1, hi: maxPos, flip: true, step: maxPos <= 8 ? 1 : 2},
-                {title: 'Seconds behind the first car', f: p => p.gap, lo: 0, hi: maxGap, flip: true, step: 10}];
+  const times = allPts.filter(p => p.time !== null).map(p => p.time);
+  if (D.normalLap !== null) times.push(D.normalLap);
+  const maxPos = Math.max(2, ...allPts.map(p => p.pos));
+  const maxGap = Math.ceil(Math.max(10, ...allPts.map(p => p.gap)) / 10) * 10;
+  const rw = {
+    time: {title: 'Lap time (s)', lo: times.length ? Math.floor(Math.min(...times)) - 1 : 0,
+           hi: times.length ? Math.ceil(Math.max(...times)) + 1 : 5, step: 5},
+    pos: {title: 'Race position (1 = leading)', lo: 1, hi: maxPos, flip: true, step: maxPos <= 8 ? 1 : 2},
+    gap: {title: 'Seconds behind the first car', lo: 0, hi: maxGap, flip: true, step: 10},
+  }[EVENT_VIEW];
   let s = legend(M.l + 6, 14, perRow);
-  const keyText = D.normalLap === null ? ['no normal racing laps for this selection, so there is no reference line']
-    : narrow ? ['dashed line = a typical normal racing lap', `≈ ${D.normalLap.toFixed(1)} s, median of all ${D.normalLaps} normal laps`]
-             : [`dashed line = a typical normal racing lap ≈ ${D.normalLap.toFixed(1)} s (median of all ${D.normalLaps} normal laps)`];
-  if (D.normalLap !== null) s += `<line x1="${M.l}" x2="${M.l + 24}" y1="${keyY - 4}" y2="${keyY - 4}" stroke="${D.ink}" stroke-dasharray="5 4"/>`;
-  keyText.forEach((line, i) => { s += `<text class="axis" x="${M.l + (D.normalLap === null ? 0 : 30)}" y="${keyY + 16 * i}" fill="${D.ink}" font-weight="700">${esc(line)}</text>`; });
   ev.forEach((e, j) => {
     const top0 = head + (stacked ? j * blockH : 0), ox = M.l + (stacked ? 0 : j * (pw + gap)), xv = e.series.flatMap(q => q.points.map(p => p.x));
-    const xlo = Math.min(...xv) - 12, xhi = Math.max(...xv) + 12, xs = v => ox + (v - xlo) / (xhi - xlo) * pw;
+    const xlo = Math.min(0, ...xv) - 12, xhi = Math.max(e.clear_x, ...xv) + 12, xs = v => ox + (v - xlo) / (xhi - xlo) * pw;
+    s += `<g class="event-panel" data-period="${j + 1}" data-metric="${EVENT_VIEW}">`;
     s += `<text class="label" x="${ox}" y="${top0 + 12}" fill="${D.ink}">${esc(e.label)}: laps ${e.before} to ${e.after}</text>`;
-    rows.forEach((rw, ri) => {
-      const top = top0 + 56 + ri * (ph + rowGap), bottom = top + ph, bounds = {x0: ox, x1: ox + pw, y0: top, y1: bottom};
-      const ys = v => rw.flip ? top + (v - rw.lo) / (rw.hi - rw.lo) * ph : bottom - (v - rw.lo) / (rw.hi - rw.lo) * ph;
-      if (j === 0 || stacked) s += `<text class="axis" x="14" y="${(top + bottom) / 2}" fill="${D.ink}" font-weight="700" transform="rotate(-90 14 ${(top + bottom) / 2})" text-anchor="middle">${rw.title}</text>`;
-      s += phases(e, xs, top, bottom, ri === 0, ox + pw);
-      for (let v = ri === 0 ? Math.ceil(rw.lo / rw.step) * rw.step : rw.lo; v <= rw.hi; v += rw.step)
-        s += `<line x1="${ox}" x2="${ox + pw}" y1="${ys(v)}" y2="${ys(v)}" stroke="${D.grid}"/><text class="axis" x="${ox - 6}" y="${ys(v) + 4}" fill="${D.ink}" text-anchor="end">${v}</text>`;
-      if (ri === 2) { const xstep = niceStep(xhi - xlo);
-        for (let v = Math.ceil(xlo / xstep) * xstep; v <= xhi; v += xstep) s += `<text class="axis" x="${xs(v)}" y="${bottom + 16}" fill="${D.ink}" text-anchor="middle">${v}</text>`;
-        s += `<text class="axis" x="${ox + pw / 2}" y="${bottom + 32}" fill="${D.ink}" text-anchor="middle" font-weight="700">${clockTitle(W)}</text>`; }
-      if (ri === 0 && D.normalLap !== null)
-        s += `<line x1="${ox}" x2="${ox + pw}" y1="${ys(D.normalLap)}" y2="${ys(D.normalLap)}" stroke="${D.ink}" stroke-dasharray="5 4" opacity=".55"/>`;
-      const drawn = [];
-      e.series.forEach((q, qi) => {
-        const d = D.drivers[qi];
-        for (const p of q.points.filter(p => !(rw.skipPit && p.time === null))) {
-          const x = xs(p.x), y = ys(rw.f(p));
-          drawn.push({...p, code: q.code, name: q.name, x, y});
-          if (ri === 0) POINTS.push({panel: j, x, y, code: q.code, lap: p.lap});
-          s += mark(x, y, d.color, d.dashed,
-            `${q.name}, lap ${p.lap}${p.pit ? ' (included a pit stop)' : ''}${p.vscLap ? ' (affected by the Virtual Safety Car)' : ''}: ` + (ri === 0 ? `${p.time.toFixed(3)} s` : ri === 1 ? `position ${p.pos}` : `${p.gap.toFixed(3)} s behind the first car to finish that lap`),
-            p.pit && ri > 0, p.vscLap);
-        }
-      });
-      if (ri === 0) {   // The slowest lap shown, called out in whatever free space the panel has.
-        const slow = drawn.slice().sort((a, b) => b.time - a.time)[0];
-        if (slow) {
-          const marks = drawn.filter(p => p !== slow).map(p => ({x: p.x - 6, y: p.y - 6, w: 12, h: 12})), ring = {x: slow.x - 11, y: slow.y - 11, w: 22, h: 22};
-          const at = place([`slowest: ${slow.name}, lap ${slow.lap} · ${slow.time.toFixed(1)} s`, `slowest: ${slow.name} · ${slow.time.toFixed(1)} s`],
-            [w => ({x: slow.x + 14, y: slow.y - 11}), w => ({x: slow.x - 14 - w, y: slow.y - 11}), w => ({x: slow.x + 14, y: slow.y + 14}), w => ({x: slow.x - 14 - w, y: slow.y + 14}),
-             w => ({x: slow.x + 14, y: slow.y - 36}), w => ({x: slow.x - 14 - w, y: slow.y - 36}),
-             w => ({x: Math.min(Math.max(slow.x - w / 2, ox + 2), ox + pw - 2 - w), y: slow.y + 18}), w => ({x: Math.min(Math.max(slow.x - w / 2, ox + 2), ox + pw - 2 - w), y: slow.y - 40})],
-            22, bounds, [ring, ...marks]);
-          let leader = '';
-          if (!at.free) {   // Crowded round the dot: the nearest free spot in the panel, joined to the dot by a line.
-            let best = null;
-            for (let y = bounds.y0; y + at.box.h <= bounds.y1; y += 4) for (let x = bounds.x0; x + at.box.w <= bounds.x1; x += 4) {
-              const b = {x, y, w: at.box.w, h: at.box.h};
-              if ([ring, ...marks].some(o => hit(b, o, 2))) continue;
-              const dx = Math.max(b.x - slow.x, 0, slow.x - b.x - b.w), dy = Math.max(b.y - slow.y, 0, slow.y - b.y - b.h), far = dx * dx + dy * dy;
-              if (!best || far < best.far) best = {...b, far};
-            }
-            if (best) { at.box = {x: best.x, y: best.y, w: best.w, h: best.h};
-              const tx = Math.min(Math.max(slow.x, best.x), best.x + best.w), ty = Math.min(Math.max(slow.y, best.y), best.y + best.h);
-              leader = `<line x1="${slow.x}" y1="${slow.y}" x2="${tx}" y2="${ty}" stroke="${D.vscColor}" stroke-width="1.5"/>`; }
-          }
-          BOXES.push({...at.box, kind: 'slowest-lap callout', panel: j, bounds, anchor: {code: slow.code, lap: slow.lap}});
-          s += leader + `<circle cx="${slow.x}" cy="${slow.y}" r="11" fill="none" stroke="${D.vscColor}" stroke-width="2.5"/>` + pill(at.box, at.text, D.vscColor, '#15151e');
-        }
+    const top = top0 + 56, bottom = top + ph, bounds = {x0: ox, x1: ox + pw, y0: top, y1: bottom};
+    const ys = v => rw.flip ? top + (v - rw.lo) / (rw.hi - rw.lo) * ph : bottom - (v - rw.lo) / (rw.hi - rw.lo) * ph;
+    if (j === 0 || stacked) s += `<text class="axis" x="14" y="${(top + bottom) / 2}" fill="${D.ink}" font-weight="700" transform="rotate(-90 14 ${(top + bottom) / 2})" text-anchor="middle">${rw.title}</text>`;
+    s += phases(e, xs, top, bottom, true, ox + pw);
+    for (let v = isTime ? Math.ceil(rw.lo / rw.step) * rw.step : rw.lo; v <= rw.hi; v += rw.step)
+      s += `<line x1="${ox}" x2="${ox + pw}" y1="${ys(v)}" y2="${ys(v)}" stroke="${D.grid}"/><text class="axis" x="${ox - 6}" y="${ys(v) + 4}" fill="${D.ink}" text-anchor="end">${v}</text>`;
+    const xstep = niceStep(xhi - xlo);
+    for (let v = Math.ceil(xlo / xstep) * xstep; v <= xhi; v += xstep)
+      s += `<text class="axis" x="${xs(v)}" y="${bottom + 16}" fill="${D.ink}" text-anchor="middle">${v}</text>`;
+    clockLines.forEach((line, i) => {
+      s += `<text class="axis" x="${ox + pw / 2}" y="${bottom + 32 + 16 * i}" fill="${D.ink}" text-anchor="middle" font-weight="700">${esc(line)}</text>`;
+    });
+    const refY = isTime && D.normalLap !== null ? ys(D.normalLap) : null;
+    if (refY !== null)
+      s += `<line x1="${ox}" x2="${ox + pw}" y1="${refY}" y2="${refY}" stroke="${D.ink}" stroke-dasharray="5 4" opacity=".65"/>`;
+    const drawn = [];
+    e.series.forEach((q, qi) => {
+      const d = D.drivers[qi];
+      for (const p of q.points) {
+        if (isTime && p.time === null) continue;
+        const x = xs(p.x), y = ys(p[EVENT_VIEW]);
+        drawn.push({...p, code: q.code, name: q.name, x, y});
+        POINTS.push({panel: j, x, y, code: q.code, lap: p.lap});
+        s += mark(x, y, d.color, d.dashed,
+          `${q.name}, lap ${p.lap}${p.pit ? ' (included a pit stop)' : ''}${p.vscLap ? ' (affected by the Virtual Safety Car)' : ''}: ` +
+          (isTime ? `${p.time.toFixed(3)} s` : EVENT_VIEW === 'pos' ? `position ${p.pos}` : `${p.gap.toFixed(3)} s behind the first car to finish that lap`),
+          p.pit && !isTime, isTime && p.vscLap);
       }
     });
+    if (isTime) {   // The slowest lap shown, called out in whatever free space the panel has.
+      const slow = drawn.slice().sort((a, b) => b.time - a.time)[0];
+      if (slow) {
+        const marks = drawn.filter(p => p !== slow).map(p => ({x: p.x - 6, y: p.y - 6, w: 12, h: 12})), ring = {x: slow.x - 11, y: slow.y - 11, w: 22, h: 22};
+        const label = `${slow.name}, lap ${slow.lap} · ${slow.time.toFixed(1)} s`;
+        const at = place([label],
+          [w => ({x: slow.x + 14, y: slow.y - 11}), w => ({x: slow.x - 14 - w, y: slow.y - 11}), w => ({x: slow.x + 14, y: slow.y + 14}), w => ({x: slow.x - 14 - w, y: slow.y + 14}),
+           w => ({x: slow.x + 14, y: slow.y - 36}), w => ({x: slow.x - 14 - w, y: slow.y - 36}),
+           w => ({x: Math.min(Math.max(slow.x - w / 2, ox + 2), ox + pw - 2 - w), y: slow.y + 18}), w => ({x: Math.min(Math.max(slow.x - w / 2, ox + 2), ox + pw - 2 - w), y: slow.y - 40})],
+          22, bounds, [ring, ...marks]);
+        let leader = '';
+        if (!at.free) {   // Crowded round the dot: the nearest free spot in the panel, joined to the dot by a line.
+          let best = null;
+          for (let y = bounds.y0; y + at.box.h <= bounds.y1; y += 4) for (let x = bounds.x0; x + at.box.w <= bounds.x1; x += 4) {
+            const b = {x, y, w: at.box.w, h: at.box.h};
+            if ([ring, ...marks].some(o => hit(b, o, 2))) continue;
+            const dx = Math.max(b.x - slow.x, 0, slow.x - b.x - b.w), dy = Math.max(b.y - slow.y, 0, slow.y - b.y - b.h), far = dx * dx + dy * dy;
+            if (!best || far < best.far) best = {...b, far};
+          }
+          if (best) { at.box = {x: best.x, y: best.y, w: best.w, h: best.h};
+            const tx = Math.min(Math.max(slow.x, best.x), best.x + best.w), ty = Math.min(Math.max(slow.y, best.y), best.y + best.h);
+            leader = `<line x1="${slow.x}" y1="${slow.y}" x2="${tx}" y2="${ty}" stroke="${D.vscColor}" stroke-width="1.5"/>`; }
+        }
+        BOXES.push({...at.box, kind: 'slowest-lap callout', panel: j, bounds, anchor: {code: slow.code, lap: slow.lap}});
+        s += leader + `<circle cx="${slow.x}" cy="${slow.y}" r="11" fill="none" stroke="${D.vscColor}" stroke-width="2.5"/>` + pill(at.box, at.text, D.vscColor, '#15151e');
+      }
+    }
+    if (refY !== null) {
+      const label = `Typical lap · ${D.normalLap.toFixed(1)} s`;
+      const marks = drawn.map(p => ({x: p.x - 8, y: p.y - 8, w: 16, h: 16}));
+      const candidates = [w => ({x: ox + pw - w - 4, y: refY - 22}), () => ({x: ox + 4, y: refY - 22}),
+                          w => ({x: ox + (pw - w) / 2, y: refY - 22}), w => ({x: ox + pw - w - 4, y: refY + 2})];
+      const at = place([label], candidates, 20, bounds, [...marks, ...BOXES.filter(b => b.panel === j)]);
+      s += `<g data-reference="typical-lap">${pill(at.box, at.text, D.surface, D.ink)}</g>`;
+    }
+    s += '</g>';
   });
   const height = head + (stacked ? ev.length * blockH : blockH) + noteH;
   noteLines.forEach((text, i) => { s += `<text class="axis" x="${M.l}" y="${height - noteH + 16 + 16 * i}" fill="${D.ink}">${esc(text)}</text>`; });
@@ -600,14 +624,12 @@ function eventFrame() {   // Lap time, position and gap at each lap completion a
   fitFrame(height);
 }
 
-// The event view's clock. The long title runs past a phone-width panel.
-const clockTitle = w => w < 640 ? 'Seconds since the Virtual Safety Car started' : 'Seconds since this Virtual Safety Car started (0 = the moment it started)';
 let currentTime = D.t0;
 function frame(t) {
   currentTime = t;
   BOXES.length = 0; POINTS.length = 0;   // Only what this frame drew, not earlier draws.
   if (KIND === 'pitclock') return pitFrame();
-  if (KIND === 'event') return eventFrame();
+  if (EVENT_VIEW) return eventFrame();
   if (KIND === 'pace') return paceFrame(Math.min(1, 3 * (t - D.t0) / (D.t1 - D.t0)));
   if (KIND === 'tyres') return tyreFrame(t);
   lapFrame(t);
@@ -621,7 +643,7 @@ function tick(now) {
   frame(D.t0 + k * (D.t1 - D.t0));
   if (k < 1) requestAnimationFrame(tick);
 }
-const STATIC = KIND === 'pitclock' || KIND === 'event';  // Recorded times, so nothing animates between them.
+const STATIC = KIND === 'pitclock' || Boolean(EVENT_VIEW);  // Recorded times, so nothing animates between them.
 function play() { start = null; reduced || STATIC ? frame(D.t1) : requestAnimationFrame(tick); }
 document.getElementById('replay').onclick = play;
 addEventListener('resize', () => frame(currentTime));

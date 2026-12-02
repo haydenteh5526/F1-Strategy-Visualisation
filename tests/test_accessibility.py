@@ -137,7 +137,8 @@ class ClippingTests(unittest.TestCase):
         return out
 
     def test_no_text_runs_off_the_drawing_on_any_view_at_common_widths(self):
-        views = [('timeline', 400), ('pace', 400), ('tyres', 650), ('pitclock', 488), ('event', 800), ('positions', 420)]
+        views = [('timeline', 400), ('pace', 400), ('tyres', 650), ('pitclock', 488), ('event', 380),
+                 ('event-position', 380), ('event-gap', 380), ('positions', 420)]
         for width in (420, 700, 1240):
             for kind, height in views:
                 with self.subTest(width=width, kind=kind):
