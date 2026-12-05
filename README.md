@@ -1,12 +1,12 @@
 # F1 Strategy Visualisation
 
-A group data visualisation project for F1 fans, initially studying the 2026 Austrian Grand Prix at the Red Bull Ring. We compare both drivers from Red Bull Racing, Mercedes and Ferrari.
+A group data visualisation project for F1 fans, studying the 2026 Austrian Grand Prix at the Red Bull Ring. We compare both drivers from Red Bull Racing, Mercedes and Ferrari.
 
 [Open the live F1 Strategy Visualisation dashboard](https://f1-strategy-visualisation.streamlit.app/)
 
 ## Current status
 
-The audience brief, data audit, preparation pipeline and story prototype are available. We retain all 426 selected laps and mark 361 as eligible for normal-racing pace comparisons. Pit/VSC and pace/tyre exploration are merged. The dashboard offers whole-race pace context and matched race-window comparisons, with stint accounting alongside the tyre-age view. No audience sessions were recorded (#8 closed as not planned). After the class demo, the lecturer said the Virtual Safety Car chart and some other charts were too confusing, so the pit-stop chart was redesigned and some others simplified; see the [story review](docs/story-review.md#simplification-after-the-lecturers-feedback).
+This is the final submitted version. The audience brief, data audit, preparation pipeline and dashboard are complete. We retain all 426 selected laps and mark 361 as eligible for normal-racing pace comparisons. Pit/VSC and pace/tyre exploration are merged. The dashboard offers whole-race pace context and matched race-window comparisons, with stint accounting alongside the tyre-age view. No audience sessions were recorded (#8 closed as not planned). After the class demo, the lecturer said the Virtual Safety Car chart and some other charts were too confusing, so the pit-stop chart was redesigned and some others simplified; see the [story review](docs/story-review.md#simplification-after-the-lecturers-feedback).
 
 ## Research questions
 
@@ -28,7 +28,7 @@ py -3.11 -m venv .venv
 & ".\.venv\Scripts\python.exe" -m unittest discover -s tests -v
 ```
 
-Hayden can substitute `C:\venv\f1-race-replay\Scripts\python.exe`. The first download requires internet access. The retrieval date is recorded in audit_summary.json.
+The first download requires internet access. The retrieval date is recorded in audit_summary.json.
 
 After downloading, reprocess offline:
 
@@ -38,7 +38,7 @@ After downloading, reprocess offline:
 
 The preparation tests use the local raw snapshot; without it, they are skipped. Run the download first. The prepared-data tests check the committed files in `data/processed/austria-2026/` against each other and against audit_summary.json, and run without a download.
 
-Open the story interface prototype in a browser:
+Open the dashboard locally in a browser:
 
 ```powershell
 & ".\.venv\Scripts\python.exe" -m streamlit run app\story.py
@@ -54,7 +54,7 @@ The story page follows the design plan: slides 1 to 5 are its five views (stints
 
 On slide 2, choose **Matched race windows**, then a race window and compound. Each row compares two team-mates on the same laps and tyre: left of zero, the first-named driver was faster, and the label gives the difference and the number of lap pairs. The table reports the same pairs and the range of tyre-age differences; the static export keeps the A − B notation (negative A − B means A was faster). Empty selections are stated explicitly. Slide 3 includes every recorded stint with eligible/recorded counts and starting tyre ages. See the [dashboard integration note](docs/dashboard-integration.md) for the view audit and static outputs.
 
-The [draft visual report](docs/visual-report/README.md) connects the five primary views to the evidence, design choices and limitations. The [visual package preparation note](docs/submission-package/README.md) lists the technical contents and remaining acceptance work. Both use the merged integration baseline; pending story/accessibility changes and audience results are not presented as completed work.
+The final report is submitted with the coursework and cites commit `ccdbbc7`. The [draft visual report](docs/visual-report/README.md) and the [visual package preparation note](docs/submission-package/README.md) are kept as records of earlier stages; the package note still lists the technical contents.
 
 ## Data and documentation
 
