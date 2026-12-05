@@ -99,4 +99,4 @@ Hayden is Head Developer, Roy Second Developer and Sebastian/Tan Shyi Sheng Thir
 
 - [FastF1 core documentation](https://docs.fastf1.dev/core.html)
 - [Official Austrian GP 2026 result](https://www.formula1.com/en/results/2026/races/1288/austria/race-result)
-- [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay) as a presentation reference. No reference code has been copied. Attribute future adaptations and retain applicable licence notices.
+- [F1 Race Replay](https://github.com/IAmTomShaw/f1-race-replay) inspired the look of the race replays. No code was copied.
